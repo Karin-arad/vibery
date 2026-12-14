@@ -52,7 +52,7 @@ begin
     coalesce(
       nullif(new.raw_user_meta_data ->> 'full_name', ''),
       nullif(new.raw_user_meta_data ->> 'name', ''),
-      split_part(coalesce(new.email, ''), '@', 1)
+      'Maker'
     ),
     coalesce(
       nullif(new.raw_user_meta_data ->> 'avatar_url', ''),
@@ -62,6 +62,28 @@ begin
   return new;
 end;
 $$;
+
+-- Clients may not forge or change created_at / id on profiles.
+create function public.guard_profile_immutable() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      new.created_at = now();
+    else
+      new.id = old.id;
+      new.created_at = old.created_at;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger profiles_guard_immutable
+  before insert or update on public.profiles
+  for each row execute function public.guard_profile_immutable();
 
 create trigger on_auth_user_created
   after insert on auth.users
@@ -97,12 +119,12 @@ create table public.apps (
   category text not null references public.categories (slug),
   tags text[] not null default '{}',
   icon_path text,
-  app_url text not null,
+  app_url text not null check (app_url like 'https://%'),
   price_type text not null check (price_type in ('free', 'paid', 'freemium')),
   price_text text,
-  payment_url text,
+  payment_url text check (payment_url is null or payment_url like 'https://%'),
   app_languages text[] not null default '{}',
-  source_url text,
+  source_url text check (source_url is null or source_url like 'https://%'),
   content_lang text not null check (content_lang in ('en', 'he')),
   is_pwa boolean not null default false,
   status text not null default 'published' check (status in ('published', 'unpublished', 'hidden')),
@@ -135,10 +157,13 @@ as $$
 begin
   if current_user in ('anon', 'authenticated') then
     if tg_op = 'INSERT' then
+      new.created_at = now();
       if new.status = 'hidden' or new.is_promoted then
         raise exception 'only moderators can hide or promote apps' using errcode = '42501';
       end if;
     else
+      new.id = old.id;
+      new.created_at = old.created_at;
       if new.is_promoted is distinct from old.is_promoted
          or new.status is distinct from old.status and (new.status = 'hidden' or old.status = 'hidden') then
         raise exception 'only moderators can hide, un-hide or promote apps' using errcode = '42501';
@@ -257,9 +282,17 @@ revoke insert, update, delete, truncate on public.categories from authenticated;
 -- Storage: public-read bucket, writes only under "<auth.uid()>/..."
 -- ---------------------------------------------------------------------------
 
-insert into storage.buckets (id, name, public)
-values ('app-media', 'app-media', true)
-on conflict (id) do update set public = true;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('app-media', 'app-media', true, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update set
+  public = true,
+  file_size_limit = 5242880,
+  allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp'];
+
+-- Update/delete (and upsert) only match rows the caller can SELECT, so owners need this.
+create policy "app-media: owners read their files"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'app-media' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 create policy "app-media: owners upload to their folder"
   on storage.objects for insert to authenticated

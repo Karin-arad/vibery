@@ -175,6 +175,42 @@ describe('screenshots and translations', () => {
   });
 });
 
+describe('immutable columns and url checks', () => {
+  it('forged created_at on insert is replaced with now', async () => {
+    const app = await createApp(alice, { created_at: '2099-01-01T00:00:00Z' });
+    expect(Math.abs(Date.now() - new Date(app.created_at).getTime())).toBeLessThan(60_000);
+  });
+
+  it('update cannot change id or created_at', async () => {
+    const app = await createApp(alice);
+    const { data } = await alice
+      .from('apps')
+      .update({ id: crypto.randomUUID(), created_at: '2099-01-01T00:00:00Z', name: 'Renamed' })
+      .eq('id', app.id)
+      .select()
+      .single();
+    expect(data?.id).toBe(app.id);
+    expect(data?.created_at).toBe(app.created_at);
+    expect(data?.name).toBe('Renamed');
+  });
+
+  it('profile created_at and id cannot be changed by the owner', async () => {
+    const { data: before } = await admin().from('profiles').select('created_at').eq('id', alice.userId).single();
+    await alice.from('profiles').update({ created_at: '2099-01-01T00:00:00Z' }).eq('id', alice.userId);
+    const { data: after } = await admin().from('profiles').select('created_at').eq('id', alice.userId).single();
+    expect(after?.created_at).toBe(before?.created_at);
+  });
+
+  it('rejects non-https app_url, payment_url and source_url', async () => {
+    for (const field of ['app_url', 'payment_url', 'source_url']) {
+      const { error } = await alice
+        .from('apps')
+        .insert(appRow(alice.userId, { [field]: 'javascript:alert(1)' }));
+      expect(error, field).not.toBeNull();
+    }
+  });
+});
+
 describe('profiles', () => {
   it('signup creates a profile row', async () => {
     const email = uniqueEmail('carol');
@@ -182,6 +218,13 @@ describe('profiles', () => {
     const { data } = await admin().from('profiles').select('*').eq('id', carol.userId).single();
     expect(data?.display_name).toBe('Carol Builder');
     expect(data?.avatar_url).toBe('https://x/a.png');
+  });
+
+  it('signup without a name does not leak the email local part', async () => {
+    const email = uniqueEmail('dave');
+    const dave = await signInAs(email);
+    const { data } = await admin().from('profiles').select('display_name').eq('id', dave.userId).single();
+    expect(data?.display_name).toBe('Maker');
   });
 
   it('profiles are publicly readable but only self-updatable', async () => {
@@ -232,5 +275,32 @@ describe('storage app-media', () => {
     const pub = anonClient().storage.from('app-media').getPublicUrl(own.data!.path).data.publicUrl;
     const res = await fetch(pub);
     expect(res.status).toBe(200);
+  });
+
+  it('owner can replace and delete own files; others cannot', async () => {
+    const path = `${alice.userId}/own-${Date.now()}.png`;
+    const bucket = (c: Authed) => c.storage.from('app-media');
+    expect((await bucket(alice).upload(path, file)).error).toBeNull();
+
+    const overwrite = await bucket(alice).upload(path, new Blob(['yy'], { type: 'image/png' }), { upsert: true });
+    expect(overwrite.error).toBeNull();
+
+    const bobOverwrite = await bucket(bob).upload(path, file, { upsert: true });
+    expect(bobOverwrite.error).not.toBeNull();
+    await bucket(bob).remove([path]);
+    const listing = async () =>
+      (await admin().storage.from('app-media').list(alice.userId)).data?.map((o) => o.name) ?? [];
+    const name = path.split('/')[1];
+    expect(await listing()).toContain(name);
+
+    await bucket(alice).remove([path]);
+    expect(await listing()).not.toContain(name);
+  });
+
+  it('rejects disallowed mime types', async () => {
+    const res = await alice.storage
+      .from('app-media')
+      .upload(`${alice.userId}/x-${Date.now()}.html`, new Blob(['<b>'], { type: 'text/html' }));
+    expect(res.error).not.toBeNull();
   });
 });

@@ -54,7 +54,7 @@ export async function signInAs(
   metadata: Record<string, unknown> = {},
 ): Promise<SupabaseClient & { userId: string }> {
   const admin = adminClient();
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
+  const { error: createError } = await admin.auth.admin.createUser({
     email,
     password: PASSWORD,
     email_confirm: true,
@@ -64,7 +64,6 @@ export async function signInAs(
   const client = anonClient();
   const { data, error } = await client.auth.signInWithPassword({ email, password: PASSWORD });
   if (error) throw error;
-  void created;
   return Object.assign(client, { userId: data.user.id });
 }
 
