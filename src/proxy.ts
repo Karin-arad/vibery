@@ -33,6 +33,6 @@ export default async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // /auth/callback is excluded from locale routing along with api, _next and static files.
-  matcher: '/((?!api|trpc|auth|_next|_vercel|.*\\..*).*)',
+  // /auth/callback and /go/<slug> are excluded from locale routing along with api, _next and static files.
+  matcher: '/((?!api|trpc|auth|go(?:\/|$)|_next|_vercel|.*\\..*).*)',
 };

@@ -23,7 +23,33 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "app_screenshots": {
+            "app_opens": {
+                  Row: {
+                    "app_id": string,"day": string,"visitor_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "app_id": string,"day": string,"visitor_hash": string
+                  }
+                  Update: {
+                    "app_id"?: string,"day"?: string,"visitor_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "app_opens_app_id_fkey"
+      columns: ["app_id"]
+isOneToOne: false
+      referencedRelation: "app_stats"
+      referencedColumns: ["app_id"]
+    },{
+      foreignKeyName: "app_opens_app_id_fkey"
+      columns: ["app_id"]
+isOneToOne: false
+      referencedRelation: "apps"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"app_screenshots": {
                   Row: {
                     "app_id": string,"id": string,"path": string,"position": number
                   }
@@ -36,6 +62,12 @@ export type Database = {
                   }
                   Relationships: [
                     {
+      foreignKeyName: "app_screenshots_app_id_fkey"
+      columns: ["app_id"]
+isOneToOne: false
+      referencedRelation: "app_stats"
+      referencedColumns: ["app_id"]
+    },{
       foreignKeyName: "app_screenshots_app_id_fkey"
       columns: ["app_id"]
 isOneToOne: false
@@ -56,6 +88,12 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
+      foreignKeyName: "app_translations_app_id_fkey"
+      columns: ["app_id"]
+isOneToOne: false
+      referencedRelation: "app_stats"
+      referencedColumns: ["app_id"]
+    },{
       foreignKeyName: "app_translations_app_id_fkey"
       columns: ["app_id"]
 isOneToOne: false
@@ -120,7 +158,21 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "app_stats": {
+                  Row: {
+                    "app_id": string,"opens_total": number | null,"visitors_30d": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "app_id"?: string | null,"opens_total"?: never,"visitors_30d"?: never
+                         }
+                        Update: {
+                           "app_id"?: string | null,"opens_total"?: never,"visitors_30d"?: never
+                         }
+                        Relationships: [
+                    
+                  ]
+                }
           }
           Functions: {
             [_ in never]: never
