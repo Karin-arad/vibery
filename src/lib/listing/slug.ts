@@ -21,8 +21,9 @@ export async function uniqueSlug(
 ): Promise<string> {
   const base = slugify(name);
   if (!(await exists(base))) return base;
-  for (let n = 2; ; n++) {
+  for (let n = 2; n <= 1000; n++) {
     const candidate = `${base}-${n}`;
     if (!(await exists(candidate))) return candidate;
   }
+  return `${base}-${randomSuffix()}`;
 }
