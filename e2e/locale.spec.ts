@@ -26,3 +26,9 @@ test.describe('root redirects by Accept-Language', () => {
     });
   });
 });
+
+test('the language switch keeps the query string', async ({ page }) => {
+  await page.goto('/en/apps?category=writing&sort=new');
+  await page.getByRole('link', { name: 'עברית (Hebrew)' }).click();
+  await expect(page).toHaveURL(/\/he\/apps\?category=writing&sort=new$/);
+});

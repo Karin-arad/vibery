@@ -73,6 +73,7 @@ test.describe('app page', () => {
     const pay = page.getByRole('link', { name: 'Pay the maker' });
     await expect(pay).toHaveAttribute('href', 'https://example.com/pay/pixel-pantry');
     await expect(pay).toHaveAttribute('rel', /noopener/);
+    await expect(pay).toHaveAttribute('rel', /\bugc\b.*\bnofollow\b|\bnofollow\b.*\bugc\b/);
   });
 
   test('a Hebrew-only listing on /en reads with dir="auto"', async ({ page }) => {
@@ -115,7 +116,7 @@ test.describe('app page', () => {
   test('the he page uses the translation', async ({ page }) => {
     await page.goto(`/he/apps/${poet.slug}`);
     await expect(page.getByRole('heading', { level: 1, name: 'משורר כיס' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'פתח את משורר כיס' })).toHaveAttribute('href', `/go/${poet.slug}`);
+    await expect(page.getByRole('link', { name: 'פתחו את משורר כיס' })).toHaveAttribute('href', `/go/${poet.slug}`);
   });
 });
 
@@ -124,6 +125,7 @@ test('builder page shows the profile and their published apps', async ({ page })
   await expect(page.getByRole('heading', { level: 1, name: f.builderName })).toBeVisible();
   await expect(page.getByText(f.builderBio)).toBeVisible();
   await expect(page.getByRole('link', { name: /Website/ })).toHaveAttribute('href', 'https://example.com/karin');
+  await expect(page.getByRole('link', { name: /Website/ })).toHaveAttribute('rel', /\bugc\b.*\bnofollow\b/);
   await expect(card(page, 'en', poet.slug)).toBeVisible();
   await expect(card(page, 'en', draft.slug)).toHaveCount(0);
 });

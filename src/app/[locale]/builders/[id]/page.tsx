@@ -98,7 +98,7 @@ export default async function BuilderPage({ params }: PageProps<'/[locale]/build
             <ul aria-label={t('links')} className="flex flex-wrap gap-2">
               {links.map((l) => (
                 <li key={l.url}>
-                  <a href={l.url} target="_blank" rel="noopener noreferrer me" className={chipIdle}>
+                  <a href={l.url} target="_blank" rel="noopener noreferrer me ugc nofollow" className={chipIdle}>
                     <Icon name="link" size={15} />
                     <span dir="auto">{l.label}</span>
                   </a>

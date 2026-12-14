@@ -13,7 +13,7 @@ test('sign-in page shows Google button in en', async ({ page }) => {
 test('sign-in page shows Google button in he, rtl', async ({ page }) => {
   await page.goto('/he/sign-in');
   await expect(page.locator('html[lang="he"][dir="rtl"]')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'המשך עם Google' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'המשיכו עם Google' })).toBeVisible();
 });
 
 test('sign-in page shows a translated error for error=auth', async ({ page }) => {

@@ -5,5 +5,6 @@ import { siteUrl } from '@/lib/site';
 export default function robots(): MetadataRoute.Robots {
   const env = process.env.VERCEL_ENV;
   if (env && env !== 'production') return { rules: { userAgent: '*', disallow: '/' } };
-  return { rules: { userAgent: '*', allow: '/' }, sitemap: `${siteUrl()}/sitemap.xml` };
+  // /go/<slug> only counts an open and redirects; crawlers should not count or follow it.
+  return { rules: { userAgent: '*', allow: '/', disallow: '/go/' }, sitemap: `${siteUrl()}/sitemap.xml` };
 }

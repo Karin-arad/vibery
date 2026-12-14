@@ -22,7 +22,7 @@ export function isFresh(createdAt: string, now = Date.now()): boolean {
   return now - Date.parse(createdAt) < FRESH_MS;
 }
 
-/** Where "Bake an app" leads. Task 8 adds the submit form under /me. */
+/** Where "Bake an app" leads: the submit form (sign-in first when signed out). */
 export function bakeHref(locale: string): string {
-  return `/${locale}/me`;
+  return `/${locale}/me/apps/new`;
 }

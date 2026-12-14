@@ -127,7 +127,7 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
           <OpenButton slug={app.slug} label={t('open', { name: app.name })} className="max-md:hidden" />
           {app.priceType === 'paid' && app.paymentUrl && (
             <div className="flex flex-col gap-2">
-              <a href={app.paymentUrl} target="_blank" rel="noopener noreferrer nofollow" className={`${buttonSecondary} w-full`}>
+              <a href={app.paymentUrl} target="_blank" rel="noopener noreferrer ugc nofollow" className={`${buttonSecondary} w-full`}>
                 <Icon name="external" />
                 {t('pay')}
               </a>
@@ -142,7 +142,7 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
             <Stat value={<span className="text-[15px] font-semibold">{category}</span>} label={tBrowse('category')} />
           </div>
           {app.sourceUrl && (
-            <a href={app.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-small">
+            <a href={app.sourceUrl} target="_blank" rel="noopener noreferrer ugc nofollow" className="inline-flex min-h-11 items-center gap-1.5 text-small">
               <Icon name="code" size={17} />
               {t('source')}
             </a>

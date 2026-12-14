@@ -1,16 +1,19 @@
 'use client';
 
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useLocale } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { Icon } from './Icon';
 
-/** Links to the same page in the other language. */
-export function LocaleSwitch({ label, ariaLabel }: { label: string; ariaLabel: string }) {
+type Props = { label: string; ariaLabel: string };
+
+function SwitchLink({ label, ariaLabel, query }: Props & { query: string }) {
   const pathname = usePathname();
   const other = useLocale() === 'he' ? 'en' : 'he';
   return (
     <Link
-      href={pathname}
+      href={query ? `${pathname}?${query}` : pathname}
       locale={other}
       hrefLang={other}
       lang={other}
@@ -20,5 +23,19 @@ export function LocaleSwitch({ label, ariaLabel }: { label: string; ariaLabel: s
       <Icon name="globe" size={17} className="max-md:hidden" />
       {label}
     </Link>
+  );
+}
+
+function WithQuery(props: Props) {
+  return <SwitchLink {...props} query={useSearchParams().toString()} />;
+}
+
+/** Links to the same page, with the same query (filters, next=...), in the other language. */
+export function LocaleSwitch(props: Props) {
+  // useSearchParams needs a Suspense boundary on statically rendered pages.
+  return (
+    <Suspense fallback={<SwitchLink {...props} query="" />}>
+      <WithQuery {...props} />
+    </Suspense>
   );
 }

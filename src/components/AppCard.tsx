@@ -5,14 +5,16 @@ import type { Locale } from '@/i18n/routing';
 import { AppIcon } from './AppIcon';
 
 /** The signature card: one link to the app page; the Open action lives on the app page. */
-export function AppCard({ app, categoryLabel }: { app: AppCardData; categoryLabel: string }) {
+export function AppCard({ app, categoryLabel, preview = false }: { app: AppCardData; categoryLabel: string; preview?: boolean }) {
   const locale = useLocale() as Locale;
   const t = useTranslations('Card');
   const tPrice = useTranslations('Price');
+  // The submit form's live preview renders the same card without the link.
+  const Root = preview ? 'div' : 'a';
   return (
-    <a
-      href={`/${locale}/apps/${app.slug}`}
-      data-app-card=""
+    <Root
+      href={preview ? undefined : `/${locale}/apps/${app.slug}`}
+      data-app-card={preview ? undefined : ''}
       data-category={app.category}
       data-price={app.priceType}
       className="group flex min-w-0 flex-col gap-3 rounded-md border border-latte bg-sugar p-[18px] text-chocolate no-underline transition-[box-shadow,transform] duration-200 hover:text-chocolate hover:shadow-lift focus-visible:shadow-lift motion-safe:hover:-translate-y-0.5 motion-safe:focus-visible:-translate-y-0.5"
@@ -35,7 +37,7 @@ export function AppCard({ app, categoryLabel }: { app: AppCardData; categoryLabe
       </p>
       <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-label font-normal text-cocoa">
         {app.usage && <span>{t('uses', { count: localizeCount(app.usage, locale) })}</span>}
-        <span>{categoryLabel}</span>
+        {categoryLabel && <span>{categoryLabel}</span>}
         <span dir="auto" className="font-semibold text-chocolate">
           {priceLabel(app.priceType, app.priceText, tPrice)}
         </span>
@@ -43,6 +45,6 @@ export function AppCard({ app, categoryLabel }: { app: AppCardData; categoryLabe
       <p className="mt-auto text-label font-normal text-cocoa">
         {t('bakedBy', { name: app.builderName })}
       </p>
-    </a>
+    </Root>
   );
 }

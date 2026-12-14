@@ -55,3 +55,54 @@ export const appListingSchema = z.object(
 
 export type AppListingInput = z.input<typeof appListingSchema>;
 export type AppListing = z.output<typeof appListingSchema>;
+
+/** The optional second-language version of a listing's text. */
+export const translationSchema = z.object(
+  {
+    name: text(60),
+    tagline: text(80),
+    description: z.preprocess((v) => (v == null ? '' : v), str().trim().max(5000, "tooLong")),
+  },
+  { error: "invalid" },
+);
+
+export type TranslationInput = { name: string; tagline: string; description?: string | null };
+
+/** Builder profile. Empty link rows are dropped before validation. */
+export const profileSchema = z.object(
+  {
+    display_name: text(60),
+    bio: z.preprocess((v) => (v == null ? '' : v), str().trim().max(300, "tooLong")),
+    links: z.preprocess(
+      (v) => (Array.isArray(v) ? v.filter((l) => !(typeof l === "string" && l.trim() === "")) : v),
+      z.array(httpsUrl, { error: "invalid" }).max(5, "tooMany"),
+    ),
+  },
+  { error: "invalid" },
+);
+
+export type ProfileInput = { display_name: string; bio?: string | null; links?: string[] };
+
+/** Stable error keys produced by the schemas and actions; the UI translates them. */
+export type ErrorKey =
+  | "required" | "tooLong" | "tooMany" | "tooFew" | "httpsOnly" | "invalid"
+  | "signedOut" | "notFound" | "sameLanguage" | "saveFailed";
+
+/** Field (or `form`) → error key. Array fields report under the field name, except `links.<i>`. */
+export type FieldErrors = Partial<Record<string, ErrorKey>>;
+
+/** Collapses zod issues into one key per field (first issue wins). */
+export function fieldErrors(issues: { path: PropertyKey[]; message: string }[], keepIndex: string[] = []): FieldErrors {
+  const out: FieldErrors = {};
+  for (const issue of issues) {
+    const [field, index] = issue.path;
+    const key =
+      field === undefined
+        ? "form"
+        : keepIndex.includes(String(field)) && typeof index === "number"
+          ? `${String(field)}.${index}`
+          : String(field);
+    out[key] ??= issue.message as ErrorKey;
+  }
+  return out;
+}
