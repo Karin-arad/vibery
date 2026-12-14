@@ -6,6 +6,7 @@
   "Auth": {
     "title": "Sign in",
     "subtitle": "Sign in to publish and manage your apps.",
-    "google": "Continue with Google"
+    "google": "Continue with Google",
+    "error": "Sign-in failed. Please try again."
   }
 }

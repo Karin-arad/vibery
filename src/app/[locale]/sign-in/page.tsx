@@ -18,7 +18,12 @@ export default async function SignInPage({
     <main className="mx-auto flex max-w-md flex-col items-start gap-4 p-8">
       <h1 className="text-4xl font-extrabold">{t('title')}</h1>
       <p>{t('subtitle')}</p>
-      <SignInButton label={t('google')} next={next} />
+      {sp.error === 'auth' && (
+        <p role="alert" className="font-semibold text-red-700">
+          {t('error')}
+        </p>
+      )}
+      <SignInButton label={t('google')} next={next} locale={locale} />
     </main>
   );
 }

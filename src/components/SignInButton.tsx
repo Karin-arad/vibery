@@ -3,13 +3,13 @@
 import { useState } from 'react';
 import { createBrowserClient } from '@/lib/supabase/browser';
 
-export function SignInButton({ label, next }: { label: string; next: string }) {
+export function SignInButton({ label, next, locale }: { label: string; next: string; locale: string }) {
   const [pending, setPending] = useState(false);
 
   async function signIn() {
     setPending(true);
     const supabase = createBrowserClient();
-    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}&locale=${locale}`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo },
