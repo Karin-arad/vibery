@@ -2,5 +2,10 @@
   "Brand": {
     "name": "Vibery",
     "tagline": "What you bake is App to you"
+  },
+  "Auth": {
+    "title": "Sign in",
+    "subtitle": "Sign in to publish and manage your apps.",
+    "google": "Continue with Google"
   }
 }
