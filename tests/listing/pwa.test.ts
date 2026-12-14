@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
+import { lookup } from 'node:dns/promises';
 import { detectPwa } from '@/lib/listing/pwa';
+
+vi.mock('node:dns/promises', () => ({ lookup: vi.fn() }));
+const mockLookup = vi.mocked(lookup) as unknown as ReturnType<typeof vi.fn>;
+const PUBLIC = [{ address: '93.184.216.34', family: 4 }];
 
 type Route = { status?: number; body?: string; headers?: Record<string, string> };
 
@@ -22,6 +27,11 @@ function serve(routes: Record<string, Route>) {
 
 const page = (head: string) => `<!doctype html><html><head>${head}</head><body>hi</body></html>`;
 const manifest = JSON.stringify({ name: 'Poet', icons: [{ src: '/icon.png', sizes: '192x192' }] });
+
+beforeEach(() => {
+  mockLookup.mockReset();
+  mockLookup.mockResolvedValue(PUBLIC);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -137,6 +147,70 @@ describe('detectPwa', () => {
       expect(await detectPwa(url)).toBe(false);
     }
     expect(calls).toEqual([]);
+  });
+
+  it('rejects a trailing-dot spelling of local names without fetching', async () => {
+    const calls = serve({});
+    for (const url of ['https://localhost./', 'https://metadata.google.internal./', 'https://foo.localhost../']) {
+      expect(await detectPwa(url)).toBe(false);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects a public name that resolves to a private address, without fetching', async () => {
+    const calls = serve({});
+    for (const address of ['10.0.0.5', '127.0.0.1', '172.20.1.1', '192.168.0.9', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd12:3456::1', 'fc00::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:10.1.2.3']) {
+      mockLookup.mockResolvedValue([{ address, family: address.includes(':') ? 6 : 4 }]);
+      expect(await detectPwa('https://rebind.example/'), address).toBe(false);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects when any one of several resolved addresses is private', async () => {
+    const calls = serve({});
+    mockLookup.mockResolvedValue([...PUBLIC, { address: '10.0.0.5', family: 4 }]);
+    expect(await detectPwa('https://mixed.example/')).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('is false when the lookup fails', async () => {
+    const calls = serve({});
+    mockLookup.mockRejectedValue(new Error('ENOTFOUND'));
+    expect(await detectPwa('https://nowhere.example/')).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects a redirect to a host that resolves privately', async () => {
+    const calls = serve({
+      'https://poet.example/': { status: 302, headers: { location: 'https://internal.example/' } },
+      'https://internal.example/': { body: page('<link rel="manifest" href="/m.json">') },
+    });
+    mockLookup.mockImplementation(async (host: string) => (host === 'internal.example' ? [{ address: '10.0.0.5', family: 4 }] : PUBLIC));
+    expect(await detectPwa('https://poet.example/')).toBe(false);
+    expect(calls).toEqual(['https://poet.example/']);
+  });
+
+  it('rejects a manifest host that resolves privately', async () => {
+    const calls = serve({
+      'https://poet.example/': { body: page('<link rel="manifest" href="https://cdn.example/m.json">') },
+      'https://cdn.example/m.json': { body: manifest },
+    });
+    mockLookup.mockImplementation(async (host: string) => (host === 'cdn.example' ? [{ address: '::ffff:127.0.0.1', family: 6 }] : PUBLIC));
+    expect(await detectPwa('https://poet.example/')).toBe(false);
+    expect(calls).toEqual(['https://poet.example/']);
+  });
+
+  it('gives up at 3 seconds when the lookup itself hangs', async () => {
+    vi.useFakeTimers();
+    serve({});
+    mockLookup.mockImplementation(() => new Promise(() => {}));
+    let settled: boolean | undefined;
+    const result = detectPwa('https://slowdns.example/').then((v) => (settled = v));
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    await result;
+    expect(settled).toBe(false);
   });
 
   it('stops reading a page past the size cap', async () => {

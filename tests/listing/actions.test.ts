@@ -131,6 +131,19 @@ describe('createApp', () => {
     expect(await ownerAppCount()).toBe(before);
   });
 
+  it('rejects image paths that point at no stored file, and an icon over 2 MB', async () => {
+    const before = await ownerAppCount();
+    expect(await createApp(await validInput({ icon_path: `${owner.userId}/missing-${run}.png` }))).toEqual({ errors: { icon_path: 'invalid' } });
+    expect(await createApp(await validInput({ screenshots: [`${owner.userId}/missing-${run}.png`] }))).toEqual({ errors: { screenshots: 'invalid' } });
+    const bigPath = `${owner.userId}/big-${run}.png`;
+    const { error } = await owner.storage.from('app-media').upload(bigPath, Buffer.alloc(2 * 1024 * 1024 + 1), { contentType: 'image/png' });
+    expect(error).toBeNull();
+    expect(await createApp(await validInput({ icon_path: bigPath }))).toEqual({ errors: { icon_path: 'invalid' } });
+    // The same file is fine as a screenshot (limit 5 MB).
+    expect(await createApp(await validInput({ screenshots: [bigPath] }))).toHaveProperty('slug');
+    expect(await ownerAppCount()).toBe(before + 1);
+  });
+
   it('rejects an unknown category as a field error', async () => {
     expect(await createApp(await validInput({ category: 'nope' }))).toEqual({ errors: { category: 'invalid' } });
   });

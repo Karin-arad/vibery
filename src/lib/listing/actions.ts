@@ -9,6 +9,7 @@ import {
   appListingSchema,
   fieldErrors,
   profileSchema,
+  UUID_RE,
   translationSchema,
   type AppListing,
   type AppListingInput,
@@ -24,7 +25,8 @@ import { slugify, uniqueSlug } from './slug';
 type Failure = { errors: FieldErrors };
 const fail = (form: NonNullable<FieldErrors['form']>): Failure => ({ errors: { form } });
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ICON_MAX_BYTES = 2 * 1024 * 1024;
+const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
 const BUCKET = 'app-media';
 
 async function session() {
@@ -39,6 +41,18 @@ function isOwnPath(path: string, userId: string): boolean {
   return path.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
 
+/** True when every path is an existing object in the user's folder within `maxBytes` (checked with their own client). */
+async function filesWithin(supabase: SupabaseClient, paths: string[], maxBytes: number): Promise<boolean> {
+  for (const path of paths) {
+    const slash = path.lastIndexOf('/');
+    const { data, error } = await supabase.storage.from(BUCKET).list(path.slice(0, slash), { limit: 100, search: path.slice(slash + 1) });
+    const file = error ? undefined : data?.find((f) => f.name === path.slice(slash + 1));
+    const size = (file?.metadata as { size?: number } | null | undefined)?.size;
+    if (typeof size !== 'number' || size > maxBytes) return false;
+  }
+  return true;
+}
+
 async function validateListing(
   supabase: SupabaseClient,
   userId: string,
@@ -51,6 +65,11 @@ async function validateListing(
   const errors: FieldErrors = {};
   if (!isOwnPath(listing.icon_path, userId)) errors.icon_path = 'invalid';
   if (!listing.screenshots.every((p) => isOwnPath(p, userId))) errors.screenshots = 'invalid';
+  if (Object.keys(errors).length) return { errors };
+
+  // The bucket allows 5 MB; the icon is held to 2 MB here, and both must really exist.
+  if (!(await filesWithin(supabase, [listing.icon_path], ICON_MAX_BYTES))) errors.icon_path = 'invalid';
+  if (!(await filesWithin(supabase, listing.screenshots, SCREENSHOT_MAX_BYTES))) errors.screenshots = 'invalid';
   if (Object.keys(errors).length) return { errors };
 
   const { data: category } = await supabase.from('categories').select('slug').eq('slug', listing.category).maybeSingle();
@@ -90,7 +109,7 @@ async function removeFiles(supabase: SupabaseClient, userId: string, paths: (str
 type OwnApp = { id: string; slug: string; icon_path: string | null; content_lang: Locale; status: string; app_screenshots: { path: string }[] };
 
 async function ownApp(supabase: SupabaseClient, userId: string, id: string): Promise<OwnApp | null> {
-  if (!UUID.test(id)) return null;
+  if (!UUID_RE.test(id)) return null;
   const { data } = await supabase
     .from('apps')
     .select('id, slug, icon_path, content_lang, status, app_screenshots ( path )')
@@ -155,11 +174,20 @@ export async function updateApp(id: string, input: AppListingInput): Promise<{ i
   if (error) return fail('saveFailed');
   if (!data?.length) return fail('notFound');
 
-  const { error: delError } = await supabase.from('app_screenshots').delete().eq('app_id', id);
-  const { error: insError } = delError
-    ? { error: delError }
-    : await supabase.from('app_screenshots').insert(screenshotRows(id, listing.screenshots));
-  if (insError) return fail('saveFailed');
+  // Insert the new rows first, then drop the old ones, so a failure never leaves the app without screenshots.
+  const oldIds = (await supabase.from('app_screenshots').select('id').eq('app_id', id)).data?.map((r: { id: string }) => r.id) ?? [];
+  const { data: added, error: insError } = await supabase
+    .from('app_screenshots')
+    .insert(screenshotRows(id, listing.screenshots))
+    .select('id');
+  if (insError || !added) return fail('saveFailed');
+  if (oldIds.length) {
+    const { error: delError } = await supabase.from('app_screenshots').delete().in('id', oldIds);
+    if (delError) {
+      await supabase.from('app_screenshots').delete().in('id', added.map((r: { id: string }) => r.id));
+      return fail('saveFailed');
+    }
+  }
 
   // A translation in the listing's new own language would never be shown again.
   if (listing.content_lang !== before.content_lang) {
@@ -177,7 +205,7 @@ export async function setAppStatus(id: string, status: 'published' | 'unpublishe
   if (status !== 'published' && status !== 'unpublished') return fail('invalid');
   const { supabase, user } = await session();
   if (!user) return fail('signedOut');
-  if (!UUID.test(id)) return fail('notFound');
+  if (!UUID_RE.test(id)) return fail('notFound');
   const { data, error } = await supabase.from('apps').update({ status }).eq('id', id).eq('owner_id', user.id).select('id');
   if (error) return fail('saveFailed');
   if (!data?.length) return fail('notFound');

@@ -3,6 +3,9 @@ import { z } from "zod";
 // Error messages are stable keys; the form layer translates them per locale.
 // Base types carry an `error` so missing / wrong-typed input also yields a key
 // instead of zod's default English message.
+/** A canonical UUID (row ids in URLs and action arguments). */
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const str = () => z.string({ error: "required" });
 
 export const httpsUrl = str()

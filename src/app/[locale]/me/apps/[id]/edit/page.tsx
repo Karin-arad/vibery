@@ -6,8 +6,7 @@ import { getCategories } from '@/lib/catalog/categories';
 import { createServerClient } from '@/lib/supabase/server';
 import { ListingForm } from '@/components/ListingForm';
 import type { Locale } from '@/i18n/routing';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID_RE } from '@/lib/listing/schema';
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -15,7 +14,7 @@ export default async function EditAppPage({ params }: PageProps<'/[locale]/me/ap
   const { locale, id } = await params;
   setRequestLocale(locale);
   const user = await requireUser(locale as Locale, `/${locale}/me/apps/${id}/edit`);
-  if (!UUID.test(id)) notFound();
+  if (!UUID_RE.test(id)) notFound();
 
   const db = await createServerClient();
   const { data: app, error } = await db

@@ -109,6 +109,12 @@ export function ListingForm({ mode, appId, status, userId, builderName, categori
   const other: Locale = v.content_lang === 'en' ? 'he' : 'en';
   const otherName = langNames.of(other) ?? other;
   const set = <K extends keyof ListingValues>(key: K, value: ListingValues[K]) => setV((s) => ({ ...s, [key]: value }));
+  // The other-language fields are labelled by the listing language; switching it would mislabel their text.
+  function changeContentLang(l: Locale) {
+    if (l === v.content_lang) return;
+    set('content_lang', l);
+    setTr(EMPTY_TR);
+  }
   const err = (key: string) => errorMessage(key, errors[key]);
   const ctl = (key: string, hint?: unknown) => describe(fieldId(key), err(key), hint);
   const categoryLabel = categories.find((c) => c.slug === v.category)?.label ?? '';
@@ -255,7 +261,7 @@ export function ListingForm({ mode, appId, status, userId, builderName, categori
             <div role="radiogroup" aria-labelledby="content-lang" className="flex flex-wrap gap-2">
               {(['en', 'he'] as const).map((l) => (
                 <label key={l} className={choiceChip} lang={l}>
-                  <input type="radio" name="content_lang" value={l} checked={v.content_lang === l} onChange={() => set('content_lang', l)} className="sr-only" />
+                  <input type="radio" name="content_lang" value={l} checked={v.content_lang === l} onChange={() => changeContentLang(l)} className="sr-only" />
                   {v.content_lang === l && <Icon name="check" size={15} />}
                   {new Intl.DisplayNames([l], { type: 'language' }).of(l)}
                 </label>
