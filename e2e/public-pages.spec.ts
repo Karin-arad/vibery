@@ -124,8 +124,9 @@ test('builder page shows the profile and their published apps', async ({ page })
   await page.goto(`/en/builders/${f.builderId}`);
   await expect(page.getByRole('heading', { level: 1, name: f.builderName })).toBeVisible();
   await expect(page.getByText(f.builderBio)).toBeVisible();
-  await expect(page.getByRole('link', { name: /Website/ })).toHaveAttribute('href', 'https://example.com/karin');
-  await expect(page.getByRole('link', { name: /Website/ })).toHaveAttribute('rel', /\bugc\b.*\bnofollow\b/);
+  const link = page.getByRole('main').getByRole('link', { name: /example\.com/ });
+  await expect(link).toHaveAttribute('href', 'https://example.com/karin');
+  await expect(link).toHaveAttribute('rel', /\bugc\b.*\bnofollow\b/);
   await expect(card(page, 'en', poet.slug)).toBeVisible();
   await expect(card(page, 'en', draft.slug)).toHaveCount(0);
 });

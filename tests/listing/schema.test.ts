@@ -32,6 +32,21 @@ describe("appListingSchema", () => {
     expect(r.success).toBe(true);
   });
 
+  it("dedupes tags and app languages before counting them", () => {
+    const r = appListingSchema.parse({
+      ...valid,
+      tags: ["ai", " ai", "a", "b", "c", "d"],
+      app_languages: ["en", "en", "he"],
+    });
+    expect(r.tags).toEqual(["ai", "a", "b", "c", "d"]);
+    expect(r.app_languages).toEqual(["en", "he"]);
+  });
+
+  it("accepts only the form's app languages", () => {
+    expect(appListingSchema.safeParse({ ...valid, app_languages: ["en", "ar", "ru", "es", "fr", "de", "he"] }).success).toBe(true);
+    expect(issueMessages({ ...valid, app_languages: ["xx"] })).toEqual(["invalid"]);
+  });
+
   it("trims strings", () => {
     const r = appListingSchema.parse({ ...valid, name: "  Hi  " });
     expect(r.name).toBe("Hi");

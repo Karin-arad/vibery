@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerClient } from '@/lib/supabase/server';
 import type { Locale } from '@/i18n/routing';
 import { detectPwa } from './pwa';
@@ -96,6 +97,16 @@ function columns(l: AppListing) {
   };
 }
 
+/**
+ * Owners can't set is_pwa (the database rejects it for user roles, so a direct REST write can't
+ * claim the badge). The server sets it from its own detectPwa result, with the service role,
+ * on this one column of an app the caller was just shown to own.
+ */
+async function setIsPwa(appId: string, ownerId: string, isPwa: boolean) {
+  const { error } = await createAdminClient().from('apps').update({ is_pwa: isPwa }).eq('id', appId).eq('owner_id', ownerId);
+  if (error) console.error('is_pwa update failed', error.message);
+}
+
 const screenshotRows = (appId: string, paths: string[]) => paths.map((path, position) => ({ app_id: appId, path, position }));
 
 /** Removes files from the user's own folder (storage RLS allows owners to delete their files). */
@@ -136,7 +147,7 @@ export async function createApp(input: AppListingInput): Promise<{ id: string; s
   for (let attempt = 0; attempt < 5 && !app; attempt++) {
     const { data, error } = await supabase
       .from('apps')
-      .insert({ ...columns(listing), owner_id: user.id, slug, is_pwa: isPwa, status: 'published' })
+      .insert({ ...columns(listing), owner_id: user.id, slug, status: 'published' })
       .select('id, slug')
       .single();
     if (data) app = data;
@@ -151,6 +162,7 @@ export async function createApp(input: AppListingInput): Promise<{ id: string; s
     await supabase.from('apps').delete().eq('id', app.id);
     return fail('saveFailed');
   }
+  if (isPwa) await setIsPwa(app.id, user.id, true);
   return app;
 }
 
@@ -167,15 +179,19 @@ export async function updateApp(id: string, input: AppListingInput): Promise<{ i
   const isPwa = await detectPwa(listing.app_url);
   const { data, error } = await supabase
     .from('apps')
-    .update({ ...columns(listing), is_pwa: isPwa })
+    .update(columns(listing))
     .eq('id', id)
     .eq('owner_id', user.id)
     .select('id, slug');
   if (error) return fail('saveFailed');
   if (!data?.length) return fail('notFound');
+  await setIsPwa(id, user.id, isPwa);
 
   // Insert the new rows first, then drop the old ones, so a failure never leaves the app without screenshots.
-  const oldIds = (await supabase.from('app_screenshots').select('id').eq('app_id', id)).data?.map((r: { id: string }) => r.id) ?? [];
+  const { data: oldRows, error: oldError } = await supabase.from('app_screenshots').select('id').eq('app_id', id);
+  // Without the old ids they could never be dropped, and the app would keep both sets.
+  if (oldError || !oldRows) return fail('saveFailed');
+  const oldIds = oldRows.map((r: { id: string }) => r.id);
   const { data: added, error: insError } = await supabase
     .from('app_screenshots')
     .insert(screenshotRows(id, listing.screenshots))

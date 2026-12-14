@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { createApp, saveTranslation, updateApp } from '@/lib/listing/actions';
-import { appListingSchema, fieldErrors, translationSchema, type AppListingInput, type FieldErrors } from '@/lib/listing/schema';
+import { APP_LANGUAGES, appListingSchema, fieldErrors, translationSchema, type AppListingInput, type FieldErrors } from '@/lib/listing/schema';
 import { mediaUrl } from '@/lib/catalog/media';
 import { priceLabel } from '@/lib/catalog/format';
 import type { Locale } from '@/i18n/routing';
@@ -55,7 +55,6 @@ type Props = {
   initialTranslation?: TranslationValues | null;
 };
 
-const APP_LANGUAGES = ['en', 'he', 'ar', 'ru', 'es', 'fr', 'de'];
 const PRICES = ['free', 'paid', 'freemium'] as const;
 const EMPTY_TR: TranslationValues = { name: '', tagline: '', description: '' };
 
@@ -166,7 +165,7 @@ export function ListingForm({ mode, appId, status, userId, builderName, categori
     if (trFilled || (mode === 'edit' && initialTranslation)) {
       const saved = await saveTranslation(res.id, other, tr);
       if ('errors' in saved) {
-        if (mode === 'create') return router.push(`/${locale}/me/apps/${res.id}/edit`);
+        if (mode === 'create') return router.push(`/${locale}/me/apps/${res.id}/edit?notice=translationFailed`);
         return showErrors(Object.fromEntries(Object.entries(saved.errors).map(([k, val]) => [k === 'form' ? k : `tr.${k}`, val])));
       }
     }

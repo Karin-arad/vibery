@@ -91,6 +91,24 @@ describe('GET /go/[slug]', () => {
     }
   });
 
+  it('redirects without counting (and logs) when VISITOR_HASH_SECRET is missing in production', async () => {
+    const app = await seed('published', 'https://example.com/nosecret');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VISITOR_HASH_SECRET', '');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await call(app.slug, CHROME);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://example.com/nosecret');
+      expect(await openRows(app.id)).toHaveLength(0);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('VISITOR_HASH_SECRET'));
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+      process.env.VISITOR_HASH_SECRET = 'test-secret';
+    }
+  });
+
   it('returns 404 for an unknown slug', async () => {
     const res = await call('no-such-app-slug', CHROME);
     expect(res.status).toBe(404);

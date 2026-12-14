@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { adminClient, anonClient, appRow, signInAs, uniqueEmail } from '../helpers/db';
+import { adminClient, anonClient, appRow, localEnv, signInAs, uniqueEmail } from '../helpers/db';
 import { TINY_PNG } from '../helpers/png';
 
 vi.mock('server-only', () => ({}));
@@ -56,6 +56,29 @@ async function validInput(overrides: Partial<AppListingInput> = {}): Promise<App
   };
 }
 
+/** `client`, except that selecting from app_screenshots fails (inserts still work). */
+function failScreenshotSelect(client: SupabaseClient): SupabaseClient {
+  const bind = (target: object, prop: PropertyKey) => {
+    const v = Reflect.get(target, prop);
+    return typeof v === 'function' ? v.bind(target) : v;
+  };
+  return new Proxy(client, {
+    get(target, prop) {
+      if (prop !== 'from') return bind(target, prop);
+      return (table: string) => {
+        const query = target.from(table);
+        if (table !== 'app_screenshots') return query;
+        return new Proxy(query, {
+          get(q, p) {
+            if (p === 'select') return () => ({ eq: async () => ({ data: null, error: { message: 'boom' } }) });
+            return bind(q, p);
+          },
+        });
+      };
+    },
+  });
+}
+
 async function ownerAppCount() {
   const { count, error } = await admin.from('apps').select('id', { count: 'exact', head: true }).eq('owner_id', owner.userId);
   expect(error).toBeNull();
@@ -64,6 +87,7 @@ async function ownerAppCount() {
 
 beforeAll(async () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://localhost:54321');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', localEnv().serviceKey); // is_pwa is set with the service role
   owner = await signInAs(uniqueEmail('actions-owner'), { full_name: 'Noa Baker' });
   other = await signInAs(uniqueEmail('actions-other'), { full_name: 'Someone Else' });
   userIds.push(owner.userId, other.userId);
@@ -189,6 +213,24 @@ describe('updateApp', () => {
     expect(files).toContain(newShot);
     expect(files).toContain(input.screenshots[0]);
     expect(files).not.toContain(input.screenshots[1]);
+  });
+
+  it('aborts before inserting screenshots when the old screenshot ids cannot be read', async () => {
+    const input = await validInput({ name: `Shots Unread ${run}` });
+    const created = await createApp(input);
+    if (!('slug' in created)) throw new Error('create failed');
+    current = failScreenshotSelect(owner);
+    const result = await updateApp(created.id, { ...input, screenshots: [await upload(owner)] });
+    expect(result).toEqual({ errors: { form: 'saveFailed' } });
+    const { data } = await admin.from('app_screenshots').select('path').eq('app_id', created.id);
+    expect(data!.map((r) => r.path).sort()).toEqual([...input.screenshots].sort());
+  });
+
+  it('dedupes tags', async () => {
+    const created = await createApp(await validInput({ name: `Tags Twice ${run}`, tags: ['poetry', ' poetry', 'haiku'] }));
+    if (!('slug' in created)) throw new Error('create failed');
+    const { data } = await admin.from('apps').select('tags').eq('id', created.id).single();
+    expect(data!.tags).toEqual(['poetry', 'haiku']);
   });
 
   it('fails for a non-owner and changes nothing', async () => {

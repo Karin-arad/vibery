@@ -4,14 +4,17 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { requireUser } from '@/lib/auth/session';
 import { getCategories } from '@/lib/catalog/categories';
 import { createServerClient } from '@/lib/supabase/server';
+import { FormAlert } from '@/components/form';
 import { ListingForm } from '@/components/ListingForm';
 import type { Locale } from '@/i18n/routing';
 import { UUID_RE } from '@/lib/listing/schema';
 
 export const metadata: Metadata = { robots: { index: false } };
 
-export default async function EditAppPage({ params }: PageProps<'/[locale]/me/apps/[id]/edit'>) {
+export default async function EditAppPage({ params, searchParams }: PageProps<'/[locale]/me/apps/[id]/edit'>) {
   const { locale, id } = await params;
+  // Set by the form when a new listing was published but its translation failed to save.
+  const translationFailed = (await searchParams).notice === 'translationFailed';
   setRequestLocale(locale);
   const user = await requireUser(locale as Locale, `/${locale}/me/apps/${id}/edit`);
   if (!UUID_RE.test(id)) notFound();
@@ -45,6 +48,7 @@ export default async function EditAppPage({ params }: PageProps<'/[locale]/me/ap
         <h1 dir="auto" className="font-heading text-headline [overflow-wrap:anywhere]">{t('editTitle', { name: app.name })}</h1>
         <p className="text-lead text-cocoa max-md:text-body">{t('editLead')}</p>
       </header>
+      {translationFailed && <FormAlert>{t('translationFailed')}</FormAlert>}
       <ListingForm
         mode="edit"
         appId={app.id}

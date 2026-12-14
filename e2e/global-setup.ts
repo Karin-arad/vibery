@@ -125,9 +125,10 @@ export default async function globalSetup(_config: FullConfig) {
   }
 
   try {
+    // Links as the profile form saves them: the DB accepts only https URL strings.
     const { error: profileError } = await admin
       .from('profiles')
-      .update({ bio: builderBio, links: [{ label: 'Website', url: 'https://example.com/karin' }] })
+      .update({ bio: builderBio, links: ['https://example.com/karin'] })
       .eq('id', builderId);
     if (profileError) throw profileError;
 
@@ -144,7 +145,7 @@ export default async function globalSetup(_config: FullConfig) {
     for (const s of SEEDS) {
       const slug = `${s.name.match(/[a-z]+/gi)?.join('-').toLowerCase() || 'hebrew-app'}-${run}`;
       const appUrl = `https://example.com/apps/${slug}`;
-      const iconPath = await upload(`${builderId}/${slug}/icon.png`, images.get(`${s.key}/icon`)!);
+      const iconPath = await upload(`${builderId}/${slug}-icon.png`, images.get(`${s.key}/icon`)!);
       const { data: app, error } = await admin
         .from('apps')
         .insert({
@@ -172,7 +173,7 @@ export default async function globalSetup(_config: FullConfig) {
 
       const shots = [];
       for (let i = 0; i < (s.screenshots ?? 0); i++) {
-        const path = await upload(`${builderId}/${slug}/shot-${i}.png`, images.get(`${s.key}/shot-${i}`)!);
+        const path = await upload(`${builderId}/${slug}-shot-${i}.png`, images.get(`${s.key}/shot-${i}`)!);
         shots.push({ app_id: app.id, path, position: i });
       }
       if (shots.length) {

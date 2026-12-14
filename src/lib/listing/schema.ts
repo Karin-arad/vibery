@@ -33,13 +33,20 @@ const optionalText = (max: number) =>
 
 const optionalHttpsUrl = z.preprocess(emptyToUndefined, httpsUrl.optional());
 
+/** Trims string items and drops repeats (first one wins) before the array is validated. */
+const uniqueTrimmed = (v: unknown) =>
+  Array.isArray(v) ? [...new Set(v.map((x) => (typeof x === "string" ? x.trim() : x)))] : v;
+
+/** The languages the listing form offers for "Languages the app supports" (the DB checks the same list). */
+export const APP_LANGUAGES = ["en", "he", "ar", "ru", "es", "fr", "de"] as const;
+
 export const appListingSchema = z.object(
   {
     name: text(60),
     tagline: text(80),
     description: text(5000),
     category: text(60),
-    tags: z.array(text(30), { error: "invalid" }).max(5, "tooMany").default([]),
+    tags: z.preprocess(uniqueTrimmed, z.array(text(30), { error: "invalid" }).max(5, "tooMany").default([])),
     icon_path: text(500),
     screenshots: z
       .array(text(500), { error: "invalid" })
@@ -49,7 +56,10 @@ export const appListingSchema = z.object(
     price_type: z.enum(["free", "paid", "freemium"], { error: "invalid" }),
     price_text: optionalText(60),
     payment_url: optionalHttpsUrl,
-    app_languages: z.array(text(1000), { error: "invalid" }).default([]),
+    app_languages: z.preprocess(
+      uniqueTrimmed,
+      z.array(z.enum(APP_LANGUAGES, { error: "invalid" }), { error: "invalid" }).max(APP_LANGUAGES.length, "tooMany").default([]),
+    ),
     source_url: optionalHttpsUrl,
     content_lang: z.enum(["en", "he"], { error: "invalid" }),
   },

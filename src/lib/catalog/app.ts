@@ -101,8 +101,8 @@ export async function getAppBySlug(
     iconUrl: mediaUrl(row.icon_path),
     screenshots: [...row.app_screenshots]
       .sort((a, b) => a.position - b.position)
-      .map((s) => mediaUrl(s.path)!)
-      .filter(Boolean),
+      .map((s) => mediaUrl(s.path))
+      .filter((u): u is string => u !== null),
     category: row.category,
     tags: row.tags,
     priceType: row.price_type,

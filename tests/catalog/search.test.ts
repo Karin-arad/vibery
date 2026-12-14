@@ -106,10 +106,10 @@ describe('searchApps', () => {
 
   it('ranks by relevance when q is given without sort, and builds icon URLs', async () => {
     const weak = await seed({ name: 'Other thing', tagline: 'meh', description: 'mentions gizmo here', icon_path: null });
-    const strong = await seed({ name: 'Gizmo', tagline: 'Gizmo tool', description: 'x', icon_path: `u1/icon one.png` });
+    const strong = await seed({ name: 'Gizmo', tagline: 'Gizmo tool', description: 'x', icon_path: `${ownerId}/icon one.png` });
     const r = await search({ q: 'gizmo' });
     expect(slugs(r)).toEqual([strong.slug, weak.slug]);
-    expect(r.items[0].iconUrl).toBe('http://localhost:54321/storage/v1/object/public/app-media/u1/icon%20one.png');
+    expect(r.items[0].iconUrl).toBe(`http://localhost:54321/storage/v1/object/public/app-media/${ownerId}/icon%20one.png`);
     expect(r.items[1].iconUrl).toBeNull();
     expect(r.items[0]).toMatchObject({ ratingAvg: null, ratingCount: 0 });
   });

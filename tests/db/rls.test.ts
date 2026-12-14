@@ -227,7 +227,7 @@ describe('profiles', () => {
     expect(data?.display_name).toBe('Maker');
   });
 
-  it('profiles are publicly readable but only self-updatable', async () => {
+  it('a builder profile (alice has published apps) is publicly readable but only self-updatable', async () => {
     const anon = await anonClient().from('profiles').select('id').eq('id', alice.userId);
     expect(anon.data).toHaveLength(1);
     const own = await alice.from('profiles').update({ bio: 'hi' }).eq('id', alice.userId).select();
