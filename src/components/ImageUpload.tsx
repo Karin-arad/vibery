@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { createBrowserClient } from '@/lib/supabase/browser';
 import { mediaUrl } from '@/lib/catalog/media';
@@ -36,7 +36,9 @@ export function ImageUpload({ kind, userId, paths, onChange, max, error, inputId
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fresh = useRef(new Set<string>());
   const latest = useRef(paths);
-  latest.current = paths;
+  useEffect(() => {
+    latest.current = paths;
+  }, [paths]);
   const errorId = useId();
   const room = max - paths.length;
 

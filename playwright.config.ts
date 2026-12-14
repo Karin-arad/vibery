@@ -15,7 +15,8 @@ if (!process.env.E2E_SUPABASE_URL) {
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
-  use: { baseURL: `http://localhost:${port}`, channel: 'chrome' },
+  // Bundled chromium by default (CI: `npx playwright install --with-deps chromium`). Set PW_CHANNEL=chrome to use system Chrome.
+  use: { baseURL: `http://localhost:${port}`, channel: process.env.PW_CHANNEL || undefined },
   webServer: {
     command: `npm run build && npm run start -- -p ${port}`,
     url: `http://localhost:${port}/en`,

@@ -76,7 +76,7 @@ const SEEDS: Seed[] = [
 ];
 
 async function renderImages(seeds: Seed[]) {
-  const browser = await chromium.launch({ channel: 'chrome' });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   const out = new Map<string, Buffer>();
   for (const s of seeds) {
