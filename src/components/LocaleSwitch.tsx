@@ -30,11 +30,15 @@ function WithQuery(props: Props) {
   return <SwitchLink {...props} query={useSearchParams().toString()} />;
 }
 
-/** Links to the same page, with the same query (filters, next=...), in the other language. */
-export function LocaleSwitch(props: Props) {
+/**
+ * Links to the same page, with the same query (filters, next=...), in the other language.
+ * `initialQuery` is the request's query from the server, so the link is right before hydration;
+ * after hydration useSearchParams keeps it current across client-side navigation.
+ */
+export function LocaleSwitch({ initialQuery, ...props }: Props & { initialQuery: string }) {
   // useSearchParams needs a Suspense boundary on statically rendered pages.
   return (
-    <Suspense fallback={<SwitchLink {...props} query="" />}>
+    <Suspense fallback={<SwitchLink {...props} query={initialQuery} />}>
       <WithQuery {...props} />
     </Suspense>
   );

@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getUser, signInPath } from '@/lib/auth/session';
 import { bakeHref } from '@/lib/catalog/format';
@@ -22,7 +23,9 @@ async function signedInProfile() {
 
 export async function SiteHeader() {
   const locale = (await getLocale()) as Locale;
-  const [t, profile] = await Promise.all([getTranslations('Nav'), signedInProfile()]);
+  const [t, profile, requestHeaders] = await Promise.all([getTranslations('Nav'), signedInProfile(), headers()]);
+  // Set by src/proxy.ts from the request URL.
+  const query = requestHeaders.get('x-vibery-search') ?? '';
   return (
     <header className="sticky top-0 z-30 border-b border-latte bg-sugar">
       <div className="shell flex min-h-[68px] items-center gap-3 py-3 md:gap-8">
@@ -45,7 +48,7 @@ export async function SiteHeader() {
             <Icon name="search" className="md:hidden" />
             <span className="max-md:sr-only">{t('browse')}</span>
           </a>
-          <LocaleSwitch label={t('switchLocale')} ariaLabel={t('switchLocaleLabel')} />
+          <LocaleSwitch initialQuery={query} label={t('switchLocale')} ariaLabel={t('switchLocaleLabel')} />
           {profile ? (
             <AccountMenu
               locale={locale}

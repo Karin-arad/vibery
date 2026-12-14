@@ -32,3 +32,15 @@ test('the language switch keeps the query string', async ({ page }) => {
   await page.getByRole('link', { name: 'עברית (Hebrew)' }).click();
   await expect(page).toHaveURL(/\/he\/apps\?category=writing&sort=new$/);
 });
+
+test.describe('before hydration', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('the server-rendered language switch already keeps the query string', async ({ page }) => {
+    await page.goto('/en/apps?category=writing&sort=new');
+    await expect(page.getByRole('link', { name: 'עברית (Hebrew)' })).toHaveAttribute(
+      'href',
+      '/he/apps?category=writing&sort=new',
+    );
+  });
+});

@@ -41,7 +41,6 @@ describe('proxy session refresh', () => {
     };
     const req = new NextRequest('http://localhost:3000/en', { headers: { cookie: 'sb-auth=old' } });
     const res = await proxy(req);
-    expect(req.cookies.get('sb-auth')?.value).toBe('new-token');
     expect(seenByI18n).toBe('new-token'); // final i18n response was built after the cookie write
     expect(res.cookies.get('sb-auth')?.value).toBe('new-token');
     expect(res.headers.get('cache-control')).toBe('private, no-store');
@@ -54,6 +53,22 @@ describe('proxy session refresh', () => {
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toBe('http://localhost:3000/en');
     expect(res.cookies.get('sb-auth')?.value).toBe('new-token');
+  });
+
+  it('passes the real query string downstream and drops a client-sent copy', async () => {
+    let seen: string | null = null;
+    mockI18n = (req) => {
+      seen = req.headers.get('x-vibery-search');
+      return NextResponse.next();
+    };
+    await proxy(
+      new NextRequest('http://localhost:3000/en/apps?category=writing&sort=new', {
+        headers: { 'x-vibery-search': 'evil=1' },
+      }),
+    );
+    expect(seen).toBe('category=writing&sort=new');
+    await proxy(new NextRequest('http://localhost:3000/en/apps', { headers: { 'x-vibery-search': 'evil=1' } }));
+    expect(seen).toBe('');
   });
 
   it('leaves the response alone when nothing was refreshed', async () => {

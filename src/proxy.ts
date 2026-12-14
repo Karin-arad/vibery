@@ -1,12 +1,19 @@
 import createMiddleware from 'next-intl/middleware';
 import { createServerClient } from '@supabase/ssr';
-import type { NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import { routing } from './i18n/routing';
 
 const handleI18n = createMiddleware(routing);
 
 // Next.js 16 renamed `middleware.ts` to `proxy.ts`.
-export default async function proxy(request: NextRequest) {
+/** Request header carrying the page's query string, so the server-rendered header can keep it. */
+const SEARCH_HEADER = 'x-vibery-search';
+
+export default async function proxy(incoming: NextRequest) {
+  // Always overwrite: a client-sent value must never reach the page.
+  const headers = new Headers(incoming.headers);
+  headers.set(SEARCH_HEADER, incoming.nextUrl.search.replace(/^\?/, ''));
+  const request = new NextRequest(incoming, { headers });
   let response = handleI18n(request);
 
   // Refresh the Supabase session. Refreshed cookies must reach both the downstream request
