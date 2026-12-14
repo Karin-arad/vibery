@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { createBrowserClient } from '@/lib/supabase/browser';
+import { buttonPrimary } from './ui';
 
 export function SignInButton({ label, next, locale }: { label: string; next: string; locale: string }) {
   const [pending, setPending] = useState(false);
@@ -22,7 +23,7 @@ export function SignInButton({ label, next, locale }: { label: string; next: str
       type="button"
       onClick={signIn}
       disabled={pending}
-      className="rounded-full border-2 border-black bg-white px-6 py-3 font-semibold disabled:opacity-60"
+      className={`${buttonPrimary} w-full disabled:cursor-wait disabled:opacity-60`}
     >
       {label}
     </button>

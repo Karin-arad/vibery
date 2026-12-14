@@ -134,6 +134,25 @@ describe('searchApps', () => {
     await admin.from('categories').delete().eq('slug', cat2);
   });
 
+  it('shows the locale translation on cards, filters by owner, and carries builder and date', async () => {
+    const other = (await signInAs(uniqueEmail('search-other'), { full_name: 'Other Maker' })).userId;
+    const mine = await seed({ name: 'Owner Notes', tagline: 'Original tagline', content_lang: 'en' });
+    const theirs = await seed({ name: 'Owner Theirs', owner_id: other });
+    await admin.from('app_translations').insert({
+      app_id: mine.id, locale: 'he', name: 'פתקים', tagline: 'תיאור קצר', description: '',
+    });
+    const he = await search({ q: 'owner', locale: 'he', owner: ownerId });
+    expect(slugs(he)).toEqual([mine.slug]);
+    expect(he.items[0]).toMatchObject({ name: 'פתקים', tagline: 'תיאור קצר', contentLang: 'he', builderId: ownerId });
+    expect(typeof he.items[0].builderName).toBe('string');
+    expect(Number.isNaN(Date.parse(he.items[0].createdAt))).toBe(false);
+    const en = await search({ q: 'owner', locale: 'en', owner: other });
+    expect(slugs(en)).toEqual([theirs.slug]);
+    expect(en.items[0]).toMatchObject({ name: 'Owner Theirs', contentLang: 'en', builderName: 'Other Maker' });
+    await admin.from('apps').delete().eq('id', theirs.id);
+    await admin.auth.admin.deleteUser(other);
+  });
+
   it('rejects invalid page and sort', async () => {
     await expect(searchApps({ page: 0 }, anon)).rejects.toBeTruthy();
     await expect(searchApps({ sort: 'bogus' as never }, anon)).rejects.toBeTruthy();

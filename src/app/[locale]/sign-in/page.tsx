@@ -15,15 +15,21 @@ export default async function SignInPage({
   const t = await getTranslations({ locale, namespace: 'Auth' });
 
   return (
-    <main className="mx-auto flex max-w-md flex-col items-start gap-4 p-8">
-      <h1 className="text-4xl font-extrabold">{t('title')}</h1>
-      <p>{t('subtitle')}</p>
-      {sp.error === 'auth' && (
-        <p role="alert" className="font-semibold text-red-700">
-          {t('error')}
-        </p>
-      )}
-      <SignInButton label={t('google')} next={next} locale={locale} />
+    <main className="shell flex flex-1 items-start justify-center py-16">
+      <div className="flex w-full max-w-[440px] flex-col items-start gap-5 rounded-lg border border-latte bg-sugar p-6 md:p-8">
+        <h1 className="font-heading text-headline">{t('title')}</h1>
+        <p className="text-cocoa">{t('subtitle')}</p>
+        {sp.error === 'auth' && (
+          <p role="alert" className="flex items-center gap-2 font-semibold text-raspberry">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="flex-none">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v5M12 16h.01" />
+            </svg>
+            {t('error')}
+          </p>
+        )}
+        <SignInButton label={t('google')} next={next} locale={locale} />
+      </div>
     </main>
   );
 }

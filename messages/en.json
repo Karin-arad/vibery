@@ -1,7 +1,116 @@
 {
   "Brand": {
     "name": "Vibery",
-    "tagline": "What you bake is App to you"
+    "tagline": "What you bake is App to you",
+    "taglineRich": "What you bake is <app>App</app> to you"
+  },
+  "Nav": {
+    "home": "Vibery home",
+    "browse": "Browse",
+    "search": "Search web apps",
+    "bake": "Bake an app",
+    "switchLocale": "עברית",
+    "switchLocaleLabel": "עברית (Hebrew)",
+    "main": "Main"
+  },
+  "Footer": {
+    "categories": "Categories",
+    "store": "The store",
+    "allApps": "All apps",
+    "newApps": "New apps",
+    "popularApps": "Popular apps",
+    "signIn": "Sign in"
+  },
+  "Home": {
+    "lead": "Fresh web apps, baked by independent makers. Free or paid, no gatekeepers. Open one in your browser in a click.",
+    "searchPlaceholder": "What do you want to do today?",
+    "fresh": "Fresh out of the oven",
+    "seeAllNew": "See all new apps",
+    "categories": "Browse by craving",
+    "popular": "What everyone is eating this month",
+    "seeAllPopular": "See all popular",
+    "ctaTitle": "Built something? Put it in the window.",
+    "ctaBody": "Publishing is free and instant. No review queue, no yearly fee. Charge for it or don't. It's App to you.",
+    "emptyTitle": "The oven is warming up",
+    "emptyBody": "No apps on this shelf yet. Yours could be the first."
+  },
+  "Card": {
+    "fresh": "Fresh",
+    "uses": "{count} uses",
+    "bakedBy": "Baked by {name}"
+  },
+  "Price": {
+    "free": "Free",
+    "freemium": "Freemium",
+    "paid": "Paid"
+  },
+  "Browse": {
+    "title": "All apps",
+    "metaDescription": "Web apps from independent makers. Free, freemium and paid, ready to open in your browser.",
+    "count": "{count, plural, =0 {No apps} one {# app} other {# apps}}",
+    "countIn": "{count, plural, =0 {No apps} one {# app} other {# apps}} in {category}",
+    "all": "All",
+    "category": "Category",
+    "price": "Price",
+    "language": "Language",
+    "langEn": "In English",
+    "langHe": "In Hebrew",
+    "sort": "Sort",
+    "popular": "Popular",
+    "new": "New",
+    "clear": "Clear filters",
+    "emptyTitle": "Nothing baked here yet",
+    "moreTitle": "Didn't find what you were looking for?",
+    "moreBody": "Maybe you're exactly the person to bake it.",
+    "pagination": "Pages",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {page} of {pages}"
+  },
+  "App": {
+    "breadcrumb": "Breadcrumb",
+    "screenshots": "Screenshots",
+    "screenshotAlt": "{name} screenshot {n}",
+    "about": "About this app",
+    "tags": "Tags",
+    "open": "Open {name}",
+    "opensInBrowser": "Opens in your browser",
+    "usage": "people opened it",
+    "price": "Price",
+    "languages": "Languages",
+    "baked": "Baked",
+    "freemiumNote": "Free to start, with paid extras.",
+    "pay": "Pay the maker",
+    "payNote": "Payment happens on the maker's site. Vibery never handles money.",
+    "source": "View the source code",
+    "moreFrom": "More from {name}",
+    "otherLanguage": "Also in {language}"
+  },
+  "Install": {
+    "summary": "How to install it",
+    "intro": "Add it to your home screen or desktop and it opens like a regular app.",
+    "ios": "iPhone or iPad (Safari)",
+    "iosSteps": "Tap Share, then Add to Home Screen.",
+    "android": "Android (Chrome)",
+    "androidSteps": "Open the ⋮ menu, then tap Install app.",
+    "desktop": "Computer (Chrome or Edge)",
+    "desktopSteps": "Click the install icon at the end of the address bar."
+  },
+  "Builder": {
+    "apps": "Apps by {name}",
+    "noApps": "Nothing on the shelf yet.",
+    "links": "Links",
+    "metaDescription": "Web apps baked by {name} on Vibery."
+  },
+  "NotFound": {
+    "title": "This one isn't on the shelf",
+    "body": "It may have been taken down, or the link is a little off.",
+    "back": "Browse all apps"
+  },
+  "Me": {
+    "title": "My area",
+    "signedInAs": "Signed in as {email}",
+    "soon": "Your apps will live here. Publishing opens soon."
   },
   "Auth": {
     "title": "Sign in",

@@ -175,9 +175,12 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "search_apps":
-{ Args: { "p_category"?: string,"p_lang"?: string,"p_page"?: number,"p_price"?: string,"p_q"?: string,"p_sort"?: string }; Returns: {
-              "category": string,"content_lang": string,"icon_path": string,"name": string,"opens_total": number,"price_text": string,"price_type": string,"slug": string,"tagline": string,"total_count": number
+            "app_opens_total":
+{ Args: { "p_slug": string }; Returns: number
+                           },
+"search_apps":
+{ Args: { "p_category"?: string,"p_lang"?: string,"p_locale"?: string,"p_owner"?: string,"p_page"?: number,"p_price"?: string,"p_q"?: string,"p_sort"?: string }; Returns: {
+              "category": string,"content_lang": string,"created_at": string,"icon_path": string,"name": string,"opens_total": number,"owner_id": string,"owner_name": string,"price_text": string,"price_type": string,"slug": string,"tagline": string,"total_count": number
             }[]
                            }
           }
