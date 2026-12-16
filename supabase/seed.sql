@@ -1,0 +1,2 @@
+-- Local seed data. Categories ship with the schema (migrations/0006_hardening.sql), so
+-- production has them too; nothing else is seeded.
