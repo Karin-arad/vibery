@@ -2,15 +2,19 @@
  * The oven hero's Three.js scene. Loaded with a dynamic import (home page only, after first paint).
  *
  * The Blender asset (public/hero/oven.glb, built by assets-src/oven/build_oven.py) brings the oven,
- * its door on the bottom hinge, two merged flame meshes and the PosterCamera the posters were
- * rendered from. Everything that moves is driven by one number, the scroll progress, so scrolling
- * back reverses the door, flames and camera exactly.
+ * its door on the bottom hinge and the PosterCamera the posters were rendered from. The build also
+ * writes oven.generated.ts: the poster frame, the cavity and the flame layout, so the live fire and
+ * the poster's fire stand in the same places. Everything that moves is driven by one number, the
+ * scroll progress, so scrolling back reverses the door, fire and camera exactly.
+ *
+ * Both renderers use the same tone curve (Blender's Khronos PBR Neutral view, three.js
+ * NeutralToneMapping), so the canvas takes over from the closed poster without a colour shift.
  */
 import {
   AdditiveBlending,
   BackSide,
-  CanvasTexture,
   BoxGeometry,
+  CanvasTexture,
   Color,
   DirectionalLight,
   DoubleSide,
@@ -26,7 +30,7 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  NoToneMapping,
+  NeutralToneMapping,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
@@ -44,6 +48,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { OVEN } from './oven.generated';
 import { clamp, easeInOut, heroPhases, lerp, MAX_TILES, ovenFrame, seg, smooth, type Rect, type TunnelTile } from './timeline';
 
 const C = {
@@ -55,13 +60,13 @@ const C = {
   meringue: '#FAF5EC',
   latte: '#E8DCCB',
   sugar: '#FFFFFF',
+  ember: '#F5A04A', // the fire's warm light (a light colour, never a surface)
 };
 
 // Geometry contract with build_oven.py (glTF axes: Y up, +Z towards the viewer).
-const CAVITY_Y = 0.37; // centre height of the cavity opening
-const BACK_Z = -0.255;
-const SHADOW_SIZE = 2.4;
-const WINDOW = { y: 0.33, hw: 0.27, hh: 0.167 }; // door window, relative to the hinge
+const CAVITY_Y = OVEN.cavity.y; // centre height of the cavity opening
+const BACK_Z = OVEN.cavity.back;
+const OVEN_CENTRE = OVEN.oven.y + OVEN.oven.h / 2; // the oven's centre in the poster frame (0..1, top down)
 
 // The tunnel: the cavity continues into a long chocolate gallery, its two walls hung with app
 // cards on brass rails, ending in a meringue doorway (the shop).
@@ -81,7 +86,7 @@ export type OvenSceneOptions = {
 };
 
 export type OvenScene = {
-  /** Scroll state: progress 0..1, pixels scrolled into the section, and the poster slot on the stage. */
+  /** Scroll state: progress 0..1, pixels scrolled into the section, and the poster's frame on the stage. */
   update(state: { progress: number; scrolled: number; slot: Rect; stage: { w: number; h: number } }): void;
   setActive(active: boolean): void;
   dispose(): void;
@@ -95,89 +100,70 @@ const NOISE = /* glsl */ `
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
-  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
 `;
 
-/** Gas flames: the Blender shells, swayed and flickered by noise, tinted plum -> macaron -> lemon by height. */
-function flameMaterial(core: boolean) {
+/**
+ * One tall tongue of fire (the spike's flameFS): fbm licks shaped into a flame, tinted plum -> pink
+ * -> lemon -> cream by heat, added over the cavity. The poster's Cycles flames use the same formula.
+ */
+function flameMaterial(seed: number) {
   return new ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
     side: DoubleSide,
-    uniforms: {
-      uTime: { value: 0 },
-      uRise: { value: 0 },
-      uFade: { value: 1 },
-      uPlum: { value: new Color(C.plum) },
-      uPink: { value: new Color(C.macaron) },
-      uLemon: { value: new Color(C.lemon) },
-    },
+    toneMapped: false,
+    uniforms: { uTime: { value: OVEN.flameTime }, uAmt: { value: 0 }, uSeed: { value: seed }, uFade: { value: 1 } },
     vertexShader: /* glsl */ `
-      attribute vec4 color;
-      uniform float uTime, uRise;
-      varying float vH, vId, vFacing, vNear;
-      ${NOISE}
+      varying vec2 vUv; varying float vNear;
       void main(){
-        vH = color.r; vId = color.g;
-        vec3 p = position;
-        float id = vId * 14.0;
-        // Each flame rises in turn from the centre outwards, then flickers.
-        float delay = abs(vId - 0.5) * 0.5;
-        float rise = smoothstep(delay, delay + 0.5, uRise);
-        float flick = 0.9 + 0.18 * noise(vec2(uTime * 2.6 + id * 7.1, id));
-        p.y *= max(rise * flick, 0.0001);
-        float sway = (noise(vec2(uTime * 1.7 + id * 3.3, 4.0)) - 0.5) * 0.012;
-        p.x += sway * vH * vH * rise;
-        p.z += (noise(vec2(uTime * 1.3 + id * 5.1, 9.0)) - 0.5) * 0.006 * vH * vH;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        vec3 n = normalize(normalMatrix * normal);
-        vFacing = abs(dot(n, normalize(-mv.xyz)));
-        vNear = smoothstep(0.08, 0.55, length(mv.xyz)); // soften as the camera flies over them
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNear = smoothstep(0.06, 0.5, -mv.z); // soften as the camera flies through
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uRise, uFade;
-      uniform vec3 uPlum, uPink, uLemon;
-      varying float vH, vId, vFacing, vNear;
+      uniform float uTime, uAmt, uSeed, uFade;
+      varying vec2 vUv; varying float vNear;
       ${NOISE}
       void main(){
-        float h = vH;
-        vec3 c = ${
-          core
-            ? 'mix(uPink, uLemon, smoothstep(0.0, 0.35, h))'
-            : 'mix(uPlum, uPink, smoothstep(0.16, 0.45, h)); c = mix(c, uLemon, smoothstep(0.45, 0.8, h))'
-        };
-        float body = pow(vFacing, ${core ? '1.4' : '1.2'});
-        float shimmer = 0.75 + 0.5 * fbm(vec2(vId * 9.0, h * 3.0 - uTime * 2.2));
-        float a = body * shimmer * smoothstep(1.0, 0.82, h) * smoothstep(0.0, 0.05, uRise) * mix(0.12, 1.0, vNear) * uFade;
-        gl_FragColor = vec4(c * a * ${core ? '1.1' : '1.15'}, a);
+        vec2 uv = vUv;
+        float t = uTime * 1.6 + uSeed * 10.0;
+        float q = fbm(vec2(uv.x * 3.0 + uSeed, uv.y * 2.5 - t));
+        float shape = pow(max(1.0 - abs(uv.x - 0.5) * 2.0, 0.0), 0.8);
+        float f = shape * (1.0 - uv.y) * 1.6 + (q - 0.5) * 1.1 - uv.y * 0.35;
+        f *= uAmt;
+        float a = smoothstep(0.25, 0.75, f) * smoothstep(0.0, 0.08, uv.y) * mix(0.15, 1.0, vNear) * uFade;
+        vec3 plum = vec3(0.427, 0.247, 0.769), pink = vec3(0.976, 0.62, 0.78), lemon = vec3(0.96, 0.9, 0.39), cream = vec3(1.0, 0.973, 0.91);
+        vec3 c = mix(plum, pink, smoothstep(0.3, 0.6, f));
+        c = mix(c, lemon, smoothstep(0.6, 0.85, f));
+        c = mix(c, cream, smoothstep(0.9, 1.1, f));
+        gl_FragColor = vec4(c * 1.05, a); // additive: src * alpha + dst
       }`,
   });
 }
 
-/** The pilot glow behind the closed glass. */
-function glowMaterial() {
+/** The floor under the oven: the baked closed and open floors (ellipse, shadow, spill), crossfaded. */
+function floorMaterial(closed: Texture, open: Texture) {
   return new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: { uColor: { value: new Color(C.plum) }, uStrength: { value: 1 } },
+    uniforms: { uClosed: { value: closed }, uOpen: { value: open }, uMix: { value: 0 }, uFade: { value: 1 } },
     vertexShader: /* glsl */ `
-      varying vec2 vQ;
-      void main(){ vQ = (position.xy - vec2(0.0, ${WINDOW.y.toFixed(3)})) / vec2(${WINDOW.hw.toFixed(3)}, ${WINDOW.hh.toFixed(3)});
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uColor; uniform float uStrength; varying vec2 vQ;
-      void main(){ float r = length(vQ); float a = pow(max(1.0 - r, 0.0), 1.8) * uStrength;
-        gl_FragColor = vec4(uColor * a, a); }`,
+      uniform sampler2D uClosed, uOpen; uniform float uMix, uFade; varying vec2 vUv;
+      void main(){
+        vec4 c = mix(texture2D(uClosed, vUv), texture2D(uOpen, vUv), uMix);
+        gl_FragColor = vec4(c.rgb, c.a * uFade);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
 }
 
-/**
- * App cards on the gallery walls: a sugar card (16px-radius look) holding the app's icon as a
- * 22%-rounded square, like the store's cards, lit near the camera and fading into the dark.
- */
 function cardMaterial(atlas: Texture, cols: number, rows: number) {
   return new ShaderMaterial({
     transparent: true,
@@ -375,6 +361,7 @@ function studioEnvironment(renderer: WebGLRenderer) {
   return rt;
 }
 
+
 // ------------------------------------------------------------------ the scene
 
 export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene> {
@@ -390,7 +377,8 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = NoToneMapping; // the posters use Blender's Standard view transform
+  renderer.toneMapping = NeutralToneMapping; // the posters use Blender's Khronos PBR Neutral view
+  renderer.toneMappingExposure = 1;
   renderer.setClearColor(0x000000, 0);
 
   const scene = new Scene();
@@ -398,22 +386,20 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   scene.environment = envRT.texture;
 
   // Lights matched to the Blender studio (Blender (x, y, z) -> three (x, z, -y)).
-  const key = new DirectionalLight('#FFF4E6', 3.8);
+  const key = new DirectionalLight('#FFF4E6', 3.6);
   key.position.set(-1.1, 3.1, 1.9);
-  const fill = new DirectionalLight(C.meringue, 0.45);
+  const fill = new DirectionalLight(C.meringue, 0.55);
   fill.position.set(2.4, 1.8, 2.2);
   const rim = new DirectionalLight(C.macaron, 1.1);
   rim.position.set(0.9, 2.3, -1.9);
-  scene.add(key, fill, rim, new HemisphereLight(C.meringue, C.cocoa, 0.25));
-  const pilot = new PointLight(C.plum, 0, 1.2, 2);
-  pilot.position.set(0, 0.3, -0.02);
-  const flamePink = new PointLight(C.macaron, 0, 1.4, 2);
-  flamePink.position.set(0, 0.3, -0.1);
-  const flamePlum = new PointLight(C.plum, 0, 1.4, 2);
-  flamePlum.position.set(0, 0.3, -0.06);
-  const flameLemon = new PointLight(C.lemon, 0, 1.0, 2);
-  flameLemon.position.set(0, 0.26, -0.16);
-  scene.add(pilot, flamePink, flamePlum, flameLemon);
+  // Cycles also lights the front with bounce from the floor and the room; a soft frontal fill stands in.
+  const front = new DirectionalLight('#FFF4E6', 1.1);
+  front.position.set(0, 0.6, 4);
+  scene.add(key, fill, rim, front, new HemisphereLight(C.meringue, C.cocoa, 0.3));
+  // The fire's light on the open door (the cavity has its own copies below).
+  const ember = new PointLight(C.ember, 0, 2.2, 2);
+  ember.position.set(0, 0.2, 0.02);
+  scene.add(ember);
 
   // ---- oven
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -431,46 +417,44 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   const door = oven.getObjectByName('OvenDoor')!;
   const back = oven.getObjectByName('CavityBack') as Mesh;
   const glass = oven.getObjectByName('DoorGlass') as Mesh;
-  const glow = oven.getObjectByName('DoorGlow') as Mesh;
-  const flamesOuter = oven.getObjectByName('FlamesOuter') as Mesh;
-  const flamesCore = oven.getObjectByName('FlamesCore') as Mesh;
   const posterCam = gltf.cameras[0] as PerspectiveCamera;
 
   oven.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const m = o.material as MeshStandardMaterial;
-    if (m.name === 'Enamel' || m.name === 'Trim') m.envMapIntensity = 1.35;
-    if (m.name === 'Brass') m.envMapIntensity = 1.7;
-    if (m.name === 'Rack') m.envMapIntensity = 0.7;
-    if (m.name === 'EnamelInner') m.envMapIntensity = 0.35;
+    if (m.name === 'Enamel') {
+      m.envMapIntensity = 3;
+      // Cycles' bounce light leaves the enamel a touch less saturated than direct light alone; this
+      // keeps the canvas on the poster's chocolate when it takes over.
+      m.color.set('#2E1D18');
+    }
+    if (m.name === 'Trim' || m.name === 'Knob') m.envMapIntensity = 1.1;
+    if (m.name === 'Handle') m.color.multiplyScalar(0.85); // the frontal fill would push the lemon past the poster's
+    if (m.name === 'Rack') m.envMapIntensity = 0.12;
+    if (m.name === 'EnamelInner' || m.name === 'DoorInner') m.envMapIntensity = 0.25;
   });
   glass.material = new MeshPhysicalMaterial({
-    color: '#2A1838',
-    roughness: 0.04,
+    color: '#9C7FC6',
+    emissive: C.plum,
+    emissiveIntensity: 0.08,
+    roughness: 0.08,
     metalness: 0,
-    transparent: true,
-    opacity: 0.74,
-    depthWrite: false,
-    envMapIntensity: 1.4,
     clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    envMapIntensity: 1.2,
   });
   glass.renderOrder = 2;
-  const glowMat = glowMaterial();
-  glow.material = glowMat;
-  glow.renderOrder = 1;
-  const outerMat = flameMaterial(false);
-  const coreMat = flameMaterial(true);
-  flamesOuter.material = outerMat;
-  flamesCore.material = coreMat;
-  flamesOuter.renderOrder = flamesCore.renderOrder = 3;
   const backMat = (back.material as MeshStandardMaterial).clone();
   backMat.transparent = true;
   backMat.depthWrite = false; // as it fades, the gallery behind must still pass the depth test
   back.material = backMat;
 
-  // The cavity lining and rack live in their own scene lit only by the pilot and flame lights:
-  // three.js has no shadows here, and the studio key must not reach inside the oven. It is drawn
-  // first; the exterior, glass and flames then depth-test and blend over it.
+  // The cavity lining and racks live in their own scene lit only by the fire: three.js has no
+  // shadows here, and the studio key must not reach inside the oven. It is drawn first; the
+  // exterior, glass and flames then depth-test and blend over it.
   const interior = new Scene();
   interior.environment = envRT.texture;
   const inside: Object3D[] = [];
@@ -478,26 +462,47 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     if (o instanceof Mesh && ['EnamelInner', 'Rack'].includes((o.material as Material).name)) inside.push(o);
   });
   for (const o of inside) interior.attach(o);
-  interior.add(new HemisphereLight(C.macaron, C.chocolate, 0.12));
-  const pilotIn = pilot.clone();
-  const pinkIn = flamePink.clone();
-  const plumIn = flamePlum.clone();
-  const lemonIn = flameLemon.clone();
-  interior.add(pilotIn, pinkIn, plumIn, lemonIn);
+  const interiorFill = new HemisphereLight(C.macaron, C.chocolate, 0);
+  interior.add(interiorFill);
+  const emberIn = new PointLight(C.ember, 0, 1.6, 1.5);
+  emberIn.position.set(0, 0.2, 0.02);
+  const plumIn = new PointLight(C.plum, 0, 1.4, 1);
+  plumIn.position.set(0, 0.48, -0.12);
+  const pilotIn = new PointLight(C.plum, 0, 1.0, 2);
+  pilotIn.position.set(0, CAVITY_Y, -0.02);
+  interior.add(emberIn, plumIn, pilotIn);
   renderer.autoClear = false;
 
-  // Baked contact shadows (from the Blender studio), closed and open door.
+  // The fire: the spike's tall shader tongues, standing on the cavity floor where the poster's stand.
+  const flames = new Group();
+  const flameMats: ShaderMaterial[] = [];
+  for (const f of OVEN.flames) {
+    const geo = new PlaneGeometry(f.w, f.h).translate(0, f.h / 2, 0);
+    const mat = flameMaterial(f.seed);
+    const mesh = new Mesh(geo, mat);
+    mesh.position.set(f.x, OVEN.cavity.floor + 0.002, f.z);
+    mesh.renderOrder = 3;
+    flames.add(mesh);
+    flameMats.push(mat);
+  }
+  flames.visible = false;
+  scene.add(flames);
+
+  // The floor: the baked latte ellipse and contact shadow (and the ember spill once open), unlit.
   const texLoader = new TextureLoader();
-  const [shadowClosed, shadowOpen] = await Promise.all([
-    texLoader.loadAsync('/hero/oven-shadow-closed.webp'),
-    texLoader.loadAsync('/hero/oven-shadow-open.webp'),
+  const [floorClosed, floorOpen] = await Promise.all([
+    texLoader.loadAsync('/hero/oven-floor-closed.webp'),
+    texLoader.loadAsync('/hero/oven-floor-open.webp'),
   ]).catch(() => [new Texture(), new Texture()]);
-  const shadowGeo = new PlaneGeometry(SHADOW_SIZE, SHADOW_SIZE).rotateX(-Math.PI / 2);
-  const shadowA = new Mesh(shadowGeo, new MeshBasicMaterial({ color: C.chocolate, alphaMap: shadowClosed, transparent: true, depthWrite: false, opacity: 0.5 }));
-  const shadowB = new Mesh(shadowGeo, new MeshBasicMaterial({ color: C.chocolate, alphaMap: shadowOpen, transparent: true, depthWrite: false, opacity: 0 }));
-  shadowA.position.y = shadowB.position.y = 0.0005;
-  shadowA.renderOrder = shadowB.renderOrder = -1;
-  oven.add(shadowA, shadowB);
+  for (const t of [floorClosed, floorOpen]) {
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 8;
+  }
+  const floorMat = floorMaterial(floorClosed, floorOpen);
+  const floor = new Mesh(new PlaneGeometry(OVEN.floor.size, OVEN.floor.size).rotateX(-Math.PI / 2), floorMat);
+  floor.position.y = 0.0008;
+  floor.renderOrder = -1;
+  scene.add(floor);
 
   // ---- tunnel
   const style = getComputedStyle(document.body);
@@ -554,8 +559,15 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   const posterFov = posterCam.fov;
   const posterAspect = posterCam.aspect;
   camera.aspect = posterAspect;
-  // Dive path: over the open door, between the flames and the rack, to the back of the cavity.
-  const dive = [camStart.clone(), new Vector3(0, 0.82, 1.55), new Vector3(0, 0.42, 0.62), new Vector3(0, 0.38, 0.2), new Vector3(0, CAVITY_Y, G.start)];
+  // Dive path: down over the open door and its handle, between the two racks, to the back wall.
+  const doorEnd = OVEN.cavity.front + 0.66 * Math.sin(OVEN.doorOpen);
+  const dive = [
+    camStart.clone(),
+    new Vector3(0, 0.72, doorEnd + 0.9),
+    new Vector3(0, 0.4, doorEnd - 0.1),
+    new Vector3(0, CAVITY_Y - 0.02, 0.2),
+    new Vector3(0, CAVITY_Y, G.start),
+  ];
   const catmull = (pts: Vector3[], t: number, out: Vector3) => {
     const n = pts.length - 1;
     const f = clamp(t) * n;
@@ -575,7 +587,7 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   let active = false;
   let raf = 0;
   let last = performance.now();
-  let time = 0;
+  let time = OVEN.flameTime;
   let readySent = false;
   let disposed = false;
   let slowFrames = 0;
@@ -594,29 +606,38 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     const { stage } = state;
     resize(Math.max(1, Math.round(stage.w)), Math.max(1, Math.round(stage.h)));
 
-    // Door and flames.
-    door.rotation.x = ph.door * 1.535; // 88 degrees, like the poster
-    const flameOn = ph.flame;
-    outerMat.uniforms.uTime.value = coreMat.uniforms.uTime.value = time;
-    outerMat.uniforms.uRise.value = coreMat.uniforms.uRise.value = flameOn;
-    // Quieter as the camera flies in over the burner.
-    outerMat.uniforms.uFade.value = coreMat.uniforms.uFade.value = 1 - 0.7 * smooth(seg(ph.dive, 0.3, 0.6));
-    flamesOuter.visible = flamesCore.visible = flameOn > 0.001;
-    glowMat.uniforms.uStrength.value = 1.7 * (1 - smooth(seg(ph.door, 0, 0.5)));
-    pilot.intensity = 0.1 * (1 - ph.door);
-    const flick = 0.9 + 0.1 * Math.sin(time * 9.0) * Math.sin(time * 5.3);
-    flamePink.intensity = 0.22 * flameOn * flick;
-    flamePlum.intensity = 0.3 * flameOn * flick;
-    flameLemon.intensity = 0.1 * flameOn * flick;
-    shadowA.material.opacity = 0.5 * (1 - ph.door);
-    shadowB.material.opacity = 0.42 * ph.door;
+    // Door and fire.
+    door.rotation.x = ph.door * OVEN.doorOpen;
+    const fire = ph.flame;
+    flames.visible = fire > 0.001;
+    // Quieter as the camera flies in through the flames.
+    const fade = 1 - 0.6 * smooth(seg(ph.dive, 0.45, 0.8));
+    flames.children.forEach((m, k) => {
+      const u = flameMats[k].uniforms;
+      u.uTime.value = time;
+      u.uAmt.value = fire * (0.9 + 0.1 * Math.sin(time * 3 + k));
+      u.uFade.value = fade;
+      m.scale.y = 0.45 + 0.55 * fire;
+    });
+    const flick = 0.92 + 0.08 * Math.sin(time * 9.0) * Math.sin(time * 5.3);
+    emberIn.intensity = 2.6 * fire * flick;
+    plumIn.intensity = 0.45 * fire * flick;
+    pilotIn.intensity = 0.06 * (1 - ph.door);
+    // Closed, the cavity is dark behind the glass (as in the poster); the room's light reaches in as the door opens.
+    interior.environmentIntensity = ph.door;
+    interiorFill.intensity = 0.1 * ph.door;
+    ember.intensity = 1.6 * fire * flick;
+    // The room dims a little as the fire takes over, so the oven reads as dark chocolate round the glow.
+    front.intensity = 1.1 * (1 - 0.6 * fire);
+    floorMat.uniforms.uMix.value = ph.door;
+    floorMat.uniforms.uFade.value = 1 - smooth(seg(ph.dive, 0.2, 0.6));
 
     // Camera: poster pose -> dive -> tunnel.
     const d = ph.dive;
     const travel = smooth(seg(p, 0.45, 1)) * 0.92 + seg(p, 0.45, 1) * 0.08;
     if (p < 0.45) {
       catmull(dive, d, camera.position);
-      camera.quaternion.slerpQuaternions(qStart, qForward, easeInOut(seg(d, 0.1, 0.85)));
+      camera.quaternion.slerpQuaternions(qStart, qForward, easeInOut(seg(d, 0.05, 0.8)));
       camera.near = 0.01;
     } else {
       camera.position.set(0, CAVITY_Y, lerp(G.start, TUNNEL_END + 0.5, travel));
@@ -625,8 +646,8 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     }
     camera.fov = lerp(posterFov, 62, smooth(seg(d, 0.2, 1)));
     camera.aspect = posterAspect;
-    // Fit the poster frame to the slot beside the text, then grow it to cover the stage.
-    const r = ovenFrame(state.slot, stage, state.scrolled, ph.frame);
+    // Fit the poster frame to the poster on the page, then grow it to cover the stage.
+    const r = ovenFrame(state.slot, stage, state.scrolled, ph.frame, OVEN_CENTRE);
     camera.setViewOffset(r.w, r.h, -r.x, -r.y, stage.w, stage.h);
     camera.updateProjectionMatrix();
 
@@ -634,16 +655,13 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     // The gallery is wider than the oven, so it only shows once the oven front fills the view.
     tunnel.visible = d > 0.5;
     oven.visible = interior.visible = camera.position.z > BACK_Z - 0.3;
+    floor.visible = oven.visible && floorMat.uniforms.uFade.value > 0.001;
     const backFade = smooth(seg(d, 0.52, 0.8));
     backMat.opacity = 1 - backFade;
     back.visible = backFade < 0.999;
     cardMat.uniforms.uExit.value = ph.exit;
     wallMat.uniforms.uExit.value = ph.exit;
 
-    pilotIn.intensity = pilot.intensity * 2.2;
-    pinkIn.intensity = flamePink.intensity * 1.1;
-    plumIn.intensity = flamePlum.intensity * 1.6;
-    lemonIn.intensity = flameLemon.intensity * 0.6;
     renderer.clear();
     if (interior.visible) renderer.render(interior, camera as Camera);
     renderer.render(scene, camera as Camera);
@@ -727,8 +745,8 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
         }
       });
       atlas.tex.dispose();
-      shadowClosed.dispose();
-      shadowOpen.dispose();
+      floorClosed.dispose();
+      floorOpen.dispose();
       envRT.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
