@@ -7,7 +7,7 @@ import { bakeHref } from '@/lib/catalog/format';
 import { searchApps } from '@/lib/catalog/search';
 import { localeAlternates } from '@/lib/seo';
 import { EmptyPanel } from '@/components/EmptyPanel';
-import { OvenArt } from '@/components/OvenArt';
+import { OvenHero } from '@/components/hero/OvenHero';
 import { SearchField } from '@/components/SearchField';
 import { Shelf } from '@/components/Shelf';
 import { buttonSecondary, chipIdle, sectionTitle, textLink } from '@/components/ui';
@@ -55,31 +55,32 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
     </section>
   );
 
-  return (
-    <main className="shell flex flex-col gap-xxl pt-10 pb-20 md:pt-12">
-      <section className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_minmax(300px,440px)] md:gap-12">
-        <div className="flex flex-col gap-6">
-          <h1 className="text-display">{tBrand('name')}</h1>
-          <p className="font-heading text-[clamp(1.625rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.01em]">
-            {tBrand.rich('taglineRich', {
-              app: (chunks) => (
-                <span className="rounded-[0.2em] bg-lemon px-[0.18em] [box-decoration-break:clone]">{chunks}</span>
-              ),
-            })}
-          </p>
-          <p className="max-w-[38ch] text-lead text-cocoa">{t('lead')}</p>
-          <p className="max-w-[38ch] text-lead text-cocoa">{t('leadSeekers')}</p>
-          <SearchField
-            action={`/${locale}/apps`}
-            label={tNav('search')}
-            placeholder={t('searchPlaceholder')}
-            size="lg"
-            className="max-w-[560px]"
-          />
-        </div>
-        <OvenArt className="aspect-[440/460] w-full max-md:mx-auto max-md:aspect-[16/11] max-md:max-w-[420px]" />
-      </section>
+  // Up to 12 real apps for the hero's tunnel: fresh first, then popular.
+  const heroApps = [...fresh.items, ...popular.items].map((a) => ({ name: a.name, iconUrl: a.iconUrl }));
 
+  return (
+    <main className="flex flex-col pb-20">
+      <OvenHero apps={heroApps} skipLabel={t('skipToShelf')} shelfId="shelf">
+        <h1 className="text-display">{tBrand('name')}</h1>
+        <p className="font-heading text-[clamp(1.625rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.01em]">
+          {tBrand.rich('taglineRich', {
+            app: (chunks) => (
+              <span className="rounded-[0.2em] bg-lemon px-[0.18em] [box-decoration-break:clone]">{chunks}</span>
+            ),
+          })}
+        </p>
+        <p className="max-w-[38ch] text-lead text-cocoa">{t('lead')}</p>
+        <p className="max-w-[38ch] text-lead text-cocoa">{t('leadSeekers')}</p>
+        <SearchField
+          action={`/${locale}/apps`}
+          label={tNav('search')}
+          placeholder={t('searchPlaceholder')}
+          size="lg"
+          className="max-w-[560px]"
+        />
+      </OvenHero>
+
+      <div id="shelf" tabIndex={-1} className="shell flex scroll-mt-[69px] flex-col gap-xxl pt-10 outline-none">
       {shelf('fresh', t('fresh'), { href: `/${locale}/apps?sort=new`, label: t('seeAllNew') }, fresh.items)}
 
       <section aria-labelledby="categories" className="flex flex-col gap-5">
@@ -113,6 +114,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
           {tNav('bake')}
         </a>
       </section>
+      </div>
     </main>
   );
 }
