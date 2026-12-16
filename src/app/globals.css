@@ -168,6 +168,16 @@
 .oven-hero__skip-inline {
   display: none;
 }
+/* The shelf rises over the last stretch of the stage while it fades to meringue. */
+.oven-hero--scene + #shelf {
+  position: relative;
+  z-index: 1;
+  margin-top: -18svh;
+}
+/* ...and the skip pill lets go before it, so it never sits on the shelf heading. */
+.oven-hero--scene .oven-hero__skip-layer {
+  bottom: 18svh;
+}
 @media (prefers-reduced-motion: reduce) {
   .oven-hero--scene {
     height: auto;
@@ -178,5 +188,8 @@
   }
   .oven-hero__skip-inline {
     display: inline-flex;
+  }
+  .oven-hero--scene + #shelf {
+    margin-top: 0;
   }
 }

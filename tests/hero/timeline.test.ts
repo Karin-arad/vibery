@@ -18,7 +18,7 @@ describe('heroPhases', () => {
     expect(heroPhases(0.45).dive).toBe(1);
     expect(heroPhases(0.45).tunnel).toBe(0);
     expect(heroPhases(0.9).tunnel).toBe(1);
-    expect(heroPhases(0.85).exit).toBe(0);
+    expect(heroPhases(0.83).exit).toBe(0);
   });
 
   it('is a pure function of progress, so scrolling back reverses every phase', () => {
