@@ -19,7 +19,14 @@ const REDUCED = '(prefers-reduced-motion: reduce)';
 
 const skipPill =
   'pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-pill border border-latte bg-sugar px-5 text-[15px] font-semibold text-chocolate no-underline hover:bg-plum-tint hover:text-chocolate';
-const skipInline = 'inline-flex min-h-11 items-center text-[15px] font-semibold';
+// The same pill in the still layout (reduced motion), under the tagline.
+const skipInline = skipPill.replace('pointer-events-auto ', '');
+
+const DownArrow = () => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 5v14M19 12l-7 7-7-7" />
+  </svg>
+);
 
 // The poster frame, and where the oven sits in it, for the CSS that sizes the poster (globals.css).
 const posterVars = {
@@ -232,7 +239,7 @@ export function OvenHero({
               ref={captionRef}
               className="oven-hero__caption absolute inset-x-0 bottom-[12%] flex justify-center px-6 text-center font-heading text-[clamp(1.125rem,2.2vw,1.625rem)] font-bold leading-tight text-meringue opacity-0"
             >
-              <span className="rounded-pill px-6 py-3">{caption}</span>
+              <span className="max-w-[34ch] rounded-[28px] px-6 py-3">{caption}</span>
             </p>
           </div>
         </div>
@@ -241,8 +248,9 @@ export function OvenHero({
       <div className="oven-hero__first relative flex flex-col">
         <div ref={textRef} className="shell relative z-[1] flex flex-col items-center gap-2 pt-6 text-center md:gap-3 md:pt-8">
           {children}
-          <a href={`#${shelfId}`} onClick={skip} className={`${skipInline} ${scene ? 'oven-hero__skip-inline' : ''}`}>
+          <a href={`#${shelfId}`} onClick={skip} className={`${skipInline} mt-1 ${scene ? 'oven-hero__skip-inline' : ''}`}>
             {skipLabel}
+            <DownArrow />
           </a>
         </div>
         <div className="oven-hero__slot relative min-h-0 flex-1" style={posterVars}>
@@ -273,9 +281,7 @@ export function OvenHero({
           <div className="oven-hero__skip shell sticky flex">
             <a href={`#${shelfId}`} onClick={skip} className={skipPill}>
               {skipLabel}
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 5v14M19 12l-7 7-7-7" />
-              </svg>
+              <DownArrow />
             </a>
           </div>
         </div>
