@@ -15,7 +15,8 @@
     "myApps": "My apps",
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "account": "Your account"
+    "account": "Your account",
+    "skipToContent": "Skip to content"
   },
   "Footer": {
     "categories": "Categories",
@@ -91,7 +92,8 @@
     "payNote": "Payment happens on the maker's site. Vibery never handles money.",
     "source": "View the source code",
     "moreFrom": "More from {name}",
-    "otherLanguage": "Also in {language}"
+    "otherLanguage": "Also in {language}",
+    "baker": "The baker"
   },
   "Install": {
     "summary": "How to install it",
@@ -110,9 +112,10 @@
     "metaDescription": "Web apps baked by {name} on Vibery."
   },
   "NotFound": {
-    "title": "This one isn't on the shelf",
-    "body": "It may have been taken down, or the link is a little off.",
-    "back": "Browse all apps"
+    "title": "Nothing's baking here",
+    "body": "This oven is cold: the page may have been taken down, or the link is a little off.",
+    "back": "Back to the shelf",
+    "metaTitle": "Not found"
   },
   "Me": {
     "title": "My area",
@@ -148,7 +151,8 @@
     "title": "Sign in",
     "subtitle": "Sign in to publish and manage your apps.",
     "google": "Continue with Google",
-    "error": "Sign-in failed. Please try again."
+    "error": "Sign-in failed. Please try again.",
+    "metaDescription": "Sign in to Vibery with Google to publish your web apps, edit your listings and see how often people open them."
   },
   "Listing": {
     "newTitle": "Bake an app",
@@ -213,7 +217,8 @@
     "tip": "Tip: a clear first screenshot does more than a long description.",
     "errorSummary": "A few fields need a fix before this can go live.",
     "saved": "Saved.",
-    "translationFailed": "Your app is live, but its other-language version wasn't saved. Add it again below and save."
+    "translationFailed": "Your app is live, but its other-language version wasn't saved. Add it again below and save.",
+    "newMetaDescription": "Bake an app on Vibery: list your web app with a name, a short line, an icon and screenshots. It goes live the moment you publish."
   },
   "Profile": {
     "title": "Your builder page",

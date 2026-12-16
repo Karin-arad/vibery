@@ -3,7 +3,7 @@ import type { Locale } from '@/i18n/routing';
 import { getCategories } from '@/lib/catalog/categories';
 import { bakeHref } from '@/lib/catalog/format';
 
-const link = 'text-sugar no-underline underline-offset-4 hover:text-sugar hover:underline';
+const link = 'link-grow inline-flex min-h-6 items-center text-sugar no-underline hover:text-sugar';
 
 export async function SiteFooter() {
   const locale = (await getLocale()) as Locale;
@@ -26,7 +26,7 @@ export async function SiteFooter() {
         </div>
         <div className="flex flex-wrap gap-x-14 gap-y-8 text-[15px]">
           <nav aria-label={t('categories')}>
-            <ul className="grid grid-cols-2 gap-x-10 gap-y-2.5">
+            <ul className="grid grid-cols-2 gap-x-10 gap-y-1.5">
               {categories.map((c) => (
                 <li key={c.slug}>
                   <a className={link} href={`/${locale}/apps?category=${c.slug}`}>
@@ -37,7 +37,7 @@ export async function SiteFooter() {
             </ul>
           </nav>
           <nav aria-label={t('store')}>
-            <ul className="flex flex-col gap-2.5">
+            <ul className="flex flex-col gap-1.5">
               <li><a className={link} href={`/${locale}/apps`}>{t('allApps')}</a></li>
               <li><a className={link} href={`/${locale}/apps?sort=new`}>{t('newApps')}</a></li>
               <li><a className={link} href={`/${locale}/apps?sort=popular`}>{t('popularApps')}</a></li>

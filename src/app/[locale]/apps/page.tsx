@@ -6,6 +6,7 @@ import { categoryLabel, getCategories } from '@/lib/catalog/categories';
 import { bakeHref } from '@/lib/catalog/format';
 import { PAGE_SIZE, searchApps } from '@/lib/catalog/search';
 import { localeAlternates } from '@/lib/seo';
+import { CtaBand } from '@/components/CtaBand';
 import { EmptyPanel } from '@/components/EmptyPanel';
 import { browseHref, Filters, SortSwitch, type BrowseQuery } from '@/components/Filters';
 import { Icon } from '@/components/Icon';
@@ -71,16 +72,17 @@ export default async function BrowsePage({ params, searchParams }: PageProps<'/[
       />
       <Filters locale={locale} query={query} categories={categories} />
       <div className="flex flex-wrap items-center justify-between gap-x-4 text-small">
-        <p className="text-cocoa" aria-live="polite">
+        {/* An h2 between the page title and the cards' h3 titles, so the outline doesn't skip a level. */}
+        <h2 className="text-small font-normal text-cocoa" aria-live="polite">
           {query.category
             ? t('countIn', { count: total, category: categoryLabel(categories, query.category) })
             : t('count', { count: total })}
-        </p>
+        </h2>
         <SortSwitch locale={locale} query={query} active={sort} />
       </div>
 
       {items.length > 0 ? (
-        <Shelf apps={items} categories={categories} />
+        <Shelf apps={items} categories={categories} morph />
       ) : (
         <EmptyPanel
           title={t('emptyTitle')}
@@ -115,11 +117,7 @@ export default async function BrowsePage({ params, searchParams }: PageProps<'/[
 
       {items.length > 0 && (
         <div className="mt-6">
-          <EmptyPanel
-            title={t('moreTitle')}
-            body={t('moreBody')}
-            action={<a href={bakeHref(locale)} className={buttonSecondary}>{tNav('bake')}</a>}
-          />
+          <CtaBand title={t('moreTitle')} body={t('moreBody')} href={bakeHref(locale)} label={tNav('bake')} />
         </div>
       )}
     </main>

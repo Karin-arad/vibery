@@ -21,15 +21,16 @@
 
   --font-*: initial;
   --font-sans: var(--font-bricolage), var(--font-rubik), system-ui, sans-serif;
-  --font-display: var(--font-bricolage), var(--font-varela), system-ui, sans-serif;
-  --font-display-he: var(--font-varela), var(--font-rubik), sans-serif;
+  --font-display: var(--font-bricolage), var(--font-rubik), system-ui, sans-serif;
+  --font-display-he: var(--font-rubik), var(--font-bricolage), sans-serif;
   --font-body-he: var(--font-rubik), var(--font-bricolage), sans-serif;
 
   /* Type scale (DESIGN.md typography). Display is a utility below: it has a Hebrew variant. */
   --text-*: initial;
   --text-headline: 2rem;
   --text-headline--line-height: 1.1;
-  --text-headline--font-weight: 700;
+  --text-headline--font-weight: 800;
+  --text-headline--letter-spacing: -0.02em;
   --text-title: 1.3125rem;
   --text-title--line-height: 1.2;
   --text-title--font-weight: 600;
@@ -69,7 +70,8 @@
   --breakpoint-lg: 1200px;
 }
 
-/* Display: home hero and the store name only. Latin Bricolage 800, Hebrew Varela Round 400. */
+/* Display: home hero and the store name only. Latin Bricolage 800, Hebrew Rubik 800 (one heavy,
+   tight family voice in both scripts, so "וייברי" and the "Vibery" wordmark read as one). */
 @utility text-display {
   font-family: var(--font-display);
   font-size: clamp(3rem, 7vw, 6rem);
@@ -79,18 +81,19 @@
   &:lang(he) {
     font-family: var(--font-display-he);
     font-size: clamp(2.75rem, 6.5vw, 5.5rem);
-    font-weight: 400;
-    line-height: 1.05;
-    letter-spacing: 0;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
   }
 }
 
-/* Headline and title faces: Bricolage for Latin, Varela Round for Hebrew (Script Pair Rule). */
+/* Headline and title faces: Bricolage for Latin, Rubik for Hebrew (Script Pair Rule). Hebrew
+   headings keep the weight they are given (700-800 for h1/h2), with slightly tighter tracking. */
 @utility font-heading {
   font-family: var(--font-display);
   &:lang(he) {
     font-family: var(--font-display-he);
-    font-weight: 400;
+    letter-spacing: -0.01em;
   }
 }
 
@@ -145,6 +148,85 @@
   :focus-visible {
     outline: 2px solid var(--color-plum);
     outline-offset: 3px;
+  }
+}
+
+/* Skip link: the first tab stop on every page, shown on focus. */
+.skip-to-content {
+  position: fixed;
+  inset-inline-start: 16px;
+  top: 12px;
+  z-index: 50;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-plum);
+  padding-inline: 20px;
+  color: var(--color-sugar);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-to-content:focus-visible {
+  transform: none;
+  color: var(--color-sugar);
+}
+
+/* Text links: an underline that grows from the reading edge (right in Hebrew). */
+.link-grow {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-size: 0% 2px;
+  background-position: left 100%;
+  transition: background-size 220ms ease, color 150ms;
+  padding-bottom: 2px;
+}
+.link-grow:dir(rtl) {
+  background-position: right 100%;
+}
+.link-grow:hover,
+.link-grow:focus-visible {
+  background-size: 100% 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .link-grow {
+    transition: color 150ms;
+  }
+}
+
+/* The wordmark: on hover the "y" tips like a spoon and the lemon mark slides in under it. */
+.wordmark {
+  position: relative;
+}
+.wordmark__y {
+  display: inline-block;
+  transform-origin: 40% 70%;
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.wordmark::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0.08em;
+  height: 0.22em;
+  border-radius: 999px;
+  background: var(--color-lemon);
+  z-index: -1;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 260ms ease;
+}
+.wordmark:hover .wordmark__y {
+  transform: rotate(-14deg);
+}
+.wordmark:hover::after {
+  transform: scaleX(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .wordmark__y,
+  .wordmark::after {
+    transition: none;
   }
 }
 
@@ -220,4 +302,32 @@
   .oven-hero--scene + .oven-hero-intro {
     margin-top: 0;
   }
+}
+
+/*
+ * Page transitions: cross-document View Transitions (the store's links are plain links). The
+ * header stays put, the page cross-fades on meringue, and a shelf card's icon and name morph into
+ * the app page's header (view-transition-name app-icon-<slug> / app-name-<slug>, AppCard.tsx).
+ * Browsers without support, and reduced motion, get the plain navigation.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+.site-header {
+  view-transition-name: site-header;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-group(*) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-old(site-header),
+::view-transition-new(site-header) {
+  animation: none;
 }

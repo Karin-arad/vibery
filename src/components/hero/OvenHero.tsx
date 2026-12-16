@@ -118,12 +118,12 @@ export function OvenHero({
     document.addEventListener('visibilitychange', setActive);
 
     // The page's fonts (next/font names them per build, so read them from the CSS variables).
-    // Hebrew cards use Rubik, then Varela Round (DESIGN.md); English ones Bricolage, then Rubik.
+    // Hebrew cards use Rubik (DESIGN.md); English ones Bricolage, then Rubik.
     const root = getComputedStyle(document.documentElement);
     const face = (v: string) => root.getPropertyValue(v).trim();
     const fonts =
       dir === 'rtl'
-        ? { text: `${face('--font-rubik')}, ${face('--font-varela')}, sans-serif`, heading: `${face('--font-rubik')}, ${face('--font-varela')}, sans-serif` }
+        ? { text: `${face('--font-rubik')}, sans-serif`, heading: `${face('--font-rubik')}, sans-serif` }
         : { text: `${face('--font-bricolage')}, ${face('--font-rubik')}, sans-serif`, heading: `${face('--font-bricolage')}, ${face('--font-rubik')}, sans-serif` };
     const sample = cards.map((a) => `${a.name} ${a.tagline} ${a.usage ?? ''}`).join(' ');
     const fontsLoaded = () =>

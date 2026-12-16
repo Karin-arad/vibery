@@ -6,6 +6,7 @@ import { getCategories } from '@/lib/catalog/categories';
 import { bakeHref, localizeCount } from '@/lib/catalog/format';
 import { searchApps } from '@/lib/catalog/search';
 import { localeAlternates } from '@/lib/seo';
+import { CtaBand } from '@/components/CtaBand';
 import { EmptyPanel } from '@/components/EmptyPanel';
 import { OvenHero } from '@/components/hero/OvenHero';
 import { SearchField } from '@/components/SearchField';
@@ -32,7 +33,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
     searchApps({ sort: 'popular', locale }),
   ]);
 
-  const shelf = (id: string, title: string, more: { href: string; label: string }, items: typeof fresh.items) => (
+  const shelf = (id: string, title: string, more: { href: string; label: string }, items: typeof fresh.items, morph = false) => (
     <section aria-labelledby={id} className="flex flex-col gap-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h2 id={id} className={sectionTitle}>
@@ -45,7 +46,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
         )}
       </div>
       {items.length > 0 ? (
-        <Shelf apps={items.slice(0, 4)} categories={categories} trimToRows />
+        <Shelf apps={items.slice(0, 4)} categories={categories} trimToRows morph={morph} />
       ) : (
         <EmptyPanel
           title={t('emptyTitle')}
@@ -92,7 +93,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
       </div>
 
       <div id="shelf" tabIndex={-1} className="shell flex scroll-mt-[69px] flex-col gap-xxl pt-10 outline-none">
-      {shelf('fresh', t('fresh'), { href: `/${locale}/apps?sort=new`, label: t('seeAllNew') }, fresh.items)}
+      {shelf('fresh', t('fresh'), { href: `/${locale}/apps?sort=new`, label: t('seeAllNew') }, fresh.items, true)}
 
       <section aria-labelledby="categories" className="flex flex-col gap-5">
         <h2 id="categories" className={sectionTitle}>
@@ -111,20 +112,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
 
       {shelf('popular', t('popular'), { href: `/${locale}/apps?sort=popular`, label: t('seeAllPopular') }, popular.items)}
 
-      <section className="flex flex-col items-start justify-between gap-8 rounded-lg bg-chocolate p-8 text-sugar md:flex-row md:items-center md:p-12">
-        <div className="flex max-w-[640px] flex-col gap-2.5">
-          <h2 className="font-heading text-[clamp(2rem,4vw,2.75rem)] font-extrabold leading-none tracking-[-0.01em]">
-            {t('ctaTitle')}
-          </h2>
-          <p className="text-[18px] leading-normal">{t('ctaBody')}</p>
-        </div>
-        <a
-          href={bakeHref(locale)}
-          className="inline-flex min-h-13 flex-none items-center whitespace-nowrap rounded-pill bg-lemon px-7 text-[17px] font-bold text-chocolate no-underline transition-colors hover:bg-lemon-deep hover:text-chocolate active:scale-[0.98]"
-        >
-          {tNav('bake')}
-        </a>
-      </section>
+      <CtaBand title={t('ctaTitle')} body={t('ctaBody')} href={bakeHref(locale)} label={tNav('bake')} />
       </div>
     </main>
   );

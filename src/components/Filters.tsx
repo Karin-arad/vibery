@@ -94,8 +94,8 @@ export function SortSwitch({ locale, query, active }: { locale: string; query: B
           aria-current={active === s ? 'true' : undefined}
           className={`inline-flex min-h-11 items-center rounded-pill px-2.5 ${
             active === s
-              ? 'font-semibold text-chocolate underline decoration-lemon-deep decoration-2 underline-offset-4 hover:text-chocolate'
-              : 'text-plum no-underline hover:text-plum-deep'
+              ? 'font-semibold text-chocolate underline decoration-lemon-deep decoration-2 underline-offset-4 transition-colors hover:bg-plum-tint hover:text-chocolate'
+              : 'text-plum no-underline transition-colors hover:bg-plum-tint hover:text-plum-deep'
           }`}
         >
           {t(s)}

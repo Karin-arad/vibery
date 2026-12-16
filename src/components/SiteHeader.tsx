@@ -27,15 +27,15 @@ export async function SiteHeader() {
   // Set by src/proxy.ts from the request URL.
   const query = requestHeaders.get('x-vibery-search') ?? '';
   return (
-    <header className="sticky top-0 z-30 border-b border-latte bg-sugar">
+    <header className="site-header sticky top-0 z-30 border-b border-latte bg-sugar">
       <div className="shell flex min-h-[68px] items-center gap-3 py-3 md:gap-8">
         <a
           href={`/${locale}`}
           aria-label={t('home')}
           lang="en"
-          className="font-display text-[24px] font-extrabold tracking-[-0.02em] text-chocolate no-underline hover:text-chocolate md:text-[26px]"
+          className="wordmark font-display text-[24px] font-extrabold tracking-[-0.02em] text-chocolate no-underline hover:text-chocolate md:text-[26px]"
         >
-          Vibery
+          Viber<span className="wordmark__y">y</span>
         </a>
         <HeaderSearch
           action={`/${locale}/apps`}
@@ -62,7 +62,7 @@ export async function SiteHeader() {
               <span className="max-md:sr-only">{t('signIn')}</span>
             </a>
           )}
-          <a href={bakeHref(locale)} className={`${buttonPrimary} max-md:ms-1 max-md:px-3.5`}>
+          <a href={bakeHref(locale)} className={`${buttonPrimary} whitespace-nowrap max-md:ms-1 max-md:px-3.5 max-md:text-[14px]`}>
             {t('bake')}
           </a>
         </nav>
