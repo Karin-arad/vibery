@@ -14,7 +14,7 @@ import { Icon } from '@/components/Icon';
 import { InstallHelp } from '@/components/InstallHelp';
 import { OpenButton } from '@/components/OpenButton';
 import { Shelf } from '@/components/Shelf';
-import { buttonSecondary, sectionTitle } from '@/components/ui';
+import { buttonSecondary, growLink, sectionTitle } from '@/components/ui';
 
 const loadApp = cache((slug: string, locale: Locale) => getAppBySlug(slug, locale));
 
@@ -72,15 +72,20 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
   const baked = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(new Date(app.createdAt));
   const moreApps = more.items.filter((a) => a.slug !== app.slug).slice(0, 4);
   const jsonLd = JSON.stringify(appJsonLd(app)).replace(/</g, '\\u003c');
+  // Only real listing data: the description is shown when it says more than the tagline above it.
+  const norm = (s: string) => s.trim().replace(/[\s.!?…]+$/u, '').replace(/\s+/g, ' ');
+  const description = app.description.trim() && norm(app.description) !== norm(app.tagline) ? app.description.trim() : '';
+  const hasShots = app.screenshots.length > 0;
+  const vt = (part: string) => ({ viewTransitionName: `${part}-${app.slug}` });
 
   return (
     <main className="shell flex flex-col gap-8 pt-8 pb-32 md:pb-20">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <nav aria-label={t('breadcrumb')} className="text-small text-cocoa">
         <ol className="flex flex-wrap items-center gap-2">
-          <li><a href={`/${locale}/apps`}>{tBrowse('title')}</a></li>
+          <li><a href={`/${locale}/apps`} className={`${growLink} inline-flex min-h-6 items-center`}>{tBrowse('title')}</a></li>
           <li aria-hidden="true">/</li>
-          <li><a href={`/${locale}/apps?category=${app.category}`}>{category}</a></li>
+          <li><a href={`/${locale}/apps?category=${app.category}`} className={`${growLink} inline-flex min-h-6 items-center`}>{category}</a></li>
           <li aria-hidden="true">/</li>
           <li aria-current="page" dir="auto" lang={app.contentLang} className="min-w-0 truncate">{app.name}</li>
         </ol>
@@ -88,13 +93,14 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
 
       <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_340px] md:gap-x-12">
         <header className="flex items-center gap-4 md:col-start-1 md:row-start-1 md:gap-5">
-          <AppIcon src={app.iconUrl} name={app.name} size={96} className="max-md:hidden" />
+          <AppIcon src={app.iconUrl} name={app.name} size={96} className="max-md:hidden" style={vt('app-icon')} />
           <AppIcon src={app.iconUrl} name={app.name} size={76} className="md:hidden" />
           <div className="flex min-w-0 flex-col items-start gap-2">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1
                 dir="auto"
                 lang={app.contentLang}
+                style={vt('app-name')}
                 className="font-heading text-[clamp(1.875rem,4.5vw,2.75rem)] font-extrabold leading-[1.05] tracking-[-0.02em] [overflow-wrap:anywhere]"
               >
                 {app.name}
@@ -106,7 +112,7 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
             <p dir="auto" lang={app.contentLang} className="text-[18px] leading-snug text-cocoa">
               {app.tagline}
             </p>
-            <a href={`/${locale}/builders/${app.builder.id}`} className="text-[15px] font-semibold">
+            <a href={`/${locale}/builders/${app.builder.id}`} className={`${growLink} text-[15px] font-semibold`}>
               {tCard('bakedBy', { name: app.builder.name })}
             </a>
           </div>
@@ -147,6 +153,21 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
               {t('source')}
             </a>
           )}
+          <a
+            href={`/${locale}/builders/${app.builder.id}`}
+            className="group flex min-h-11 items-center gap-3 rounded-md border border-latte p-3 text-chocolate no-underline transition-colors hover:bg-plum-tint hover:text-chocolate"
+          >
+            {app.builder.avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- builder media
+              <img src={app.builder.avatarUrl} alt="" width={40} height={40} className="size-10 flex-none rounded-pill border border-latte object-cover" />
+            ) : (
+              <AppIcon src={null} name={app.builder.name} size={40} className="rounded-pill!" />
+            )}
+            <span className="flex min-w-0 flex-col">
+              <span className="text-label font-normal text-cocoa">{t('baker')}</span>
+              <span dir="auto" className="truncate text-[15px] font-semibold">{app.builder.name}</span>
+            </span>
+          </a>
         </aside>
 
         <div className="flex min-w-0 flex-col gap-8 md:col-start-1 md:row-start-2">
@@ -168,23 +189,37 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
             </section>
           )}
 
-          <section aria-labelledby="about" className="flex flex-col gap-3">
-            <h2 id="about" className="font-heading text-[clamp(1.375rem,2.5vw,1.625rem)] font-bold">
-              {t('about')}
-            </h2>
-            <p dir="auto" lang={app.descriptionLang} className="max-w-[68ch] whitespace-pre-line text-body">
-              {app.description}
-            </p>
-            {app.tags.length > 0 && (
-              <ul aria-label={t('tags')} className="flex flex-wrap gap-2 pt-1">
-                {app.tags.map((tag) => (
-                  <li key={tag} dir="auto" className="inline-flex min-h-9 items-center rounded-pill border border-latte bg-sugar px-3.5 text-small text-cocoa">
-                    {tag}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {!hasShots && (
+            // No screenshots yet: the app's own icon, large, on a warm panel, so the page isn't empty.
+            <div
+              data-testid="icon-panel"
+              className="flex items-center justify-center rounded-lg border border-latte bg-[radial-gradient(circle_at_50%_40%,var(--color-sugar),var(--color-macaron)_140%)] py-14 md:py-20"
+            >
+              <AppIcon src={app.iconUrl} name={app.name} size={176} className="shadow-lift" />
+            </div>
+          )}
+
+          {(description || app.tags.length > 0) && (
+            <section aria-labelledby="about" className="flex flex-col gap-3">
+              <h2 id="about" className="font-heading text-[clamp(1.375rem,2.5vw,1.625rem)] font-bold">
+                {t('about')}
+              </h2>
+              {description && (
+                <p dir="auto" lang={app.descriptionLang} className="max-w-[68ch] whitespace-pre-line text-body">
+                  {description}
+                </p>
+              )}
+              {app.tags.length > 0 && (
+                <ul aria-label={t('tags')} className="flex flex-wrap gap-2 pt-1">
+                  {app.tags.map((tag) => (
+                    <li key={tag} dir="auto" className="inline-flex min-h-9 items-center rounded-pill border border-latte bg-sugar px-3.5 text-small text-cocoa">
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
         </div>
       </div>
 
@@ -193,7 +228,7 @@ export default async function AppPage({ params }: PageProps<'/[locale]/apps/[slu
           <h2 id="more" className={sectionTitle}>
             {t('moreFrom', { name: app.builder.name })}
           </h2>
-          <Shelf apps={moreApps} categories={categories} />
+          <Shelf apps={moreApps} categories={categories} morph />
         </section>
       )}
 
