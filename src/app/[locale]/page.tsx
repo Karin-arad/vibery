@@ -62,23 +62,27 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
     <main className="flex flex-col pb-20">
       <OvenHero apps={heroApps} skipLabel={t('skipToShelf')} shelfId="shelf">
         <h1 className="text-display">{tBrand('name')}</h1>
-        <p className="font-heading text-[clamp(1.625rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.01em]">
+        <p className="font-heading text-[clamp(1.25rem,2.4vw,1.875rem)] font-bold leading-[1.15] tracking-[-0.01em]">
           {tBrand.rich('taglineRich', {
             app: (chunks) => (
               <span className="rounded-[0.2em] bg-lemon px-[0.18em] [box-decoration-break:clone]">{chunks}</span>
             ),
           })}
         </p>
-        <p className="max-w-[38ch] text-lead text-cocoa">{t('lead')}</p>
-        <p className="max-w-[38ch] text-lead text-cocoa">{t('leadSeekers')}</p>
+      </OvenHero>
+
+      {/* The rest of the intro: after the hero's first screen, rising in with the shelf. */}
+      <div className="oven-hero-intro shell flex flex-col items-center gap-5 pt-12 text-center md:pt-16">
+        <p className="max-w-[44ch] text-lead text-cocoa">{t('lead')}</p>
+        <p className="max-w-[44ch] text-lead text-cocoa">{t('leadSeekers')}</p>
         <SearchField
           action={`/${locale}/apps`}
           label={tNav('search')}
           placeholder={t('searchPlaceholder')}
           size="lg"
-          className="max-w-[560px]"
+          className="mt-1 w-full max-w-[560px] text-start"
         />
-      </OvenHero>
+      </div>
 
       <div id="shelf" tabIndex={-1} className="shell flex scroll-mt-[69px] flex-col gap-xxl pt-10 outline-none">
       {shelf('fresh', t('fresh'), { href: `/${locale}/apps?sort=new`, label: t('seeAllNew') }, fresh.items)}

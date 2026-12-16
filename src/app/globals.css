@@ -149,8 +149,9 @@
 }
 
 /*
- * Oven hero (src/components/hero/OvenHero.tsx). The scene layout is a sticky stage under the header
- * over the first 250vh; reduced motion (and no JS) collapses it to the poster beside the text.
+ * Oven hero (src/components/hero/OvenHero.tsx). The first screen is the heading over a big centred
+ * oven; in the scene layout a sticky stage under the header carries the 3D scene over the first
+ * 250svh. Reduced motion (and no JS) keeps the same first screen with the open-oven poster.
  */
 .oven-hero {
   --hero-header: 69px;
@@ -162,19 +163,39 @@
   top: var(--hero-header);
   height: calc(100lvh - var(--hero-header));
 }
+.oven-hero__first {
+  height: calc(100svh - var(--hero-header));
+  min-height: 480px;
+  overflow: clip;
+}
+/* The poster frame is sized so the oven (and the floor in front of it) fits the space under the
+   heading, the oven at most 540px wide, centred. --oven-w is the oven's share of the frame width,
+   --poster-fill the content's share of the frame (both from the Blender build). */
+.oven-hero__slot {
+  container-type: size;
+}
+.oven-hero__poster {
+  --poster-w: min(540px / var(--oven-w), 92cqw / var(--oven-w), 96cqh * var(--poster-aspect) / var(--poster-fill));
+  width: var(--poster-w);
+  max-width: none;
+  height: calc(var(--poster-w) / var(--poster-aspect));
+  left: calc(50% - var(--poster-w) / 2);
+  top: calc(50% - var(--poster-w) / var(--poster-aspect) / 2);
+}
 .oven-hero__skip {
   top: calc(100svh - 68px);
 }
 .oven-hero__skip-inline {
   display: none;
 }
-/* Once the stage has faded to meringue (~74%), the shelf rises over it at normal scroll speed. */
-.oven-hero--scene + #shelf {
+/* The rest of the intro (leads and search) follows the hero: once the stage has faded to meringue
+   (~74%), it rises over it with the shelf at normal scroll speed. */
+.oven-hero--scene + .oven-hero-intro {
   position: relative;
   z-index: 1;
   margin-top: -52svh;
 }
-/* ...and the skip pill lets go before it, so it never sits on the shelf heading. */
+/* ...and the skip pill lets go before it, so it never sits on the intro. */
 .oven-hero--scene .oven-hero__skip-layer {
   bottom: 52svh;
 }
@@ -189,7 +210,7 @@
   .oven-hero__skip-inline {
     display: inline-flex;
   }
-  .oven-hero--scene + #shelf {
+  .oven-hero--scene + .oven-hero-intro {
     margin-top: 0;
   }
 }

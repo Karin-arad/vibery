@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { OVEN } from './oven.generated';
 import { heroPhases, scrollProgress, tunnelTiles, type HeroApp, type Rect } from './timeline';
 import { markHeroSceneFailed, useHeroMode } from './useHeroMode';
 import type { OvenScene } from './scene';
@@ -10,13 +11,21 @@ const POSTER_CLOSED = { src: '/hero/oven-closed.webp', srcSet: '/hero/oven-close
 
 const skipPill =
   'pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-pill border border-latte bg-sugar px-5 text-[15px] font-semibold text-chocolate no-underline hover:bg-plum-tint hover:text-chocolate';
-const skipInline = 'inline-flex min-h-11 items-center self-start text-[15px] font-semibold';
+const skipInline = 'inline-flex min-h-11 items-center text-[15px] font-semibold';
+
+// The poster frame, and where the oven sits in it, for the CSS that sizes the poster (globals.css).
+const posterVars = {
+  '--poster-aspect': OVEN.poster.width / OVEN.poster.height,
+  '--poster-fill': OVEN.poster.fill,
+  '--oven-w': OVEN.oven.w,
+} as CSSProperties;
 
 /**
- * The signature oven hero (DESIGN.md › Oven Hero). The text column is server-rendered HTML passed as
- * children; the 3D scene is decorative (`aria-hidden`) and loads after first paint. Without the
- * scene (reduced motion, data saving, no WebGL, weak touch device) a still of the open oven shows
- * beside the text and the shelf follows directly.
+ * The signature oven hero (DESIGN.md › Oven Hero). The first screen is the name and tagline
+ * (server-rendered HTML passed as children) over a big centred oven; the rest of the intro follows
+ * the hero on the page. The 3D scene is decorative (`aria-hidden`) and loads after first paint.
+ * Without the scene (reduced motion, data saving, no WebGL, weak touch device) the same centred
+ * composition shows a still of the open oven, and the intro and shelf follow directly.
  */
 export function OvenHero({
   children,
@@ -34,7 +43,6 @@ export function OvenHero({
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const slotRef = useRef<HTMLDivElement>(null);
   const posterRef = useRef<HTMLImageElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const exitRef = useRef<HTMLDivElement>(null);
@@ -46,9 +54,8 @@ export function OvenHero({
     const section = sectionRef.current!;
     const stage = stageRef.current!;
     const canvas = canvasRef.current!;
-    const slot = slotRef.current!;
     const text = textRef.current;
-    const poster = posterRef.current;
+    const poster = posterRef.current!;
     let instance: OvenScene | null = null;
     let cancelled = false;
     let visible = true;
@@ -57,11 +64,11 @@ export function OvenHero({
     const measure = () => {
       const sr = section.getBoundingClientRect();
       const st = stage.getBoundingClientRect();
-      const sl = slot.getBoundingClientRect();
+      const sl = poster.getBoundingClientRect();
       const stageTop = parseFloat(getComputedStyle(stage).top) || 0;
       const scrolled = Math.max(0, stageTop - sr.top);
       const progress = scrollProgress(scrolled, sr.height, st.height);
-      // The slot's place on the stage before any scrolling (scroll-invariant: both rects move together).
+      // The poster's frame on the stage before any scrolling (scroll-invariant: both rects move together).
       const rect: Rect = { x: sl.left - st.left, y: sl.top - sr.top, w: sl.width, h: sl.height };
       return { progress, scrolled: Math.min(scrolled, sr.height - st.height), slot: rect, stage: { w: st.width, h: st.height } };
     };
@@ -76,7 +83,7 @@ export function OvenHero({
       if (exitRef.current) exitRef.current.style.opacity = String(ph.exit);
       // The Cycles still stays on top until the visitor scrolls; then the live scene takes over.
       const showPoster = !isReady || m.progress < 0.004;
-      if (poster) poster.style.opacity = showPoster ? '1' : '0';
+      poster.style.opacity = showPoster ? '1' : '0';
       // The canvas appears at once under the fading poster, and hides only once the poster is back.
       canvas.style.transition = showPoster ? 'opacity 0s linear 200ms' : 'none';
       canvas.style.opacity = showPoster ? '0' : '1';
@@ -147,7 +154,7 @@ export function OvenHero({
       instance?.dispose();
       instance = null;
       if (text) text.style.opacity = text.style.pointerEvents = '';
-      if (poster) poster.style.opacity = '';
+      poster.style.opacity = '';
     };
   }, [mode, tiles]);
 
@@ -180,34 +187,27 @@ export function OvenHero({
         </div>
       )}
 
-      <div className="shell relative grid items-center gap-8 pt-10 pb-10 md:grid-cols-[minmax(0,1fr)_minmax(300px,440px)] md:gap-12 md:pt-12">
-        <div ref={textRef} className="flex flex-col gap-6">
+      <div className="oven-hero__first relative flex flex-col">
+        <div ref={textRef} className="shell relative z-[1] flex flex-col items-center gap-2 pt-6 text-center md:gap-3 md:pt-8">
           {children}
-          <a
-            href={`#${shelfId}`}
-            onClick={skip}
-            className={`${skipInline} ${scene ? 'oven-hero__skip-inline' : ''}`}
-          >
+          <a href={`#${shelfId}`} onClick={skip} className={`${skipInline} ${scene ? 'oven-hero__skip-inline' : ''}`}>
             {skipLabel}
           </a>
         </div>
-        <div
-          ref={slotRef}
-          className="relative aspect-[440/460] w-full max-w-[440px] justify-self-end max-md:mx-auto max-md:max-w-[260px] max-md:justify-self-center"
-        >
+        <div className="oven-hero__slot relative min-h-0 flex-1" style={posterVars}>
           <picture>
             <source media="(prefers-reduced-motion: reduce)" type="image/webp" srcSet={POSTER_OPEN.srcSet} />
-            {/* Decorative: the h1 and copy beside it carry the meaning. */}
+            {/* Decorative: the h1 and tagline above carry the meaning. */}
             <img
               ref={posterRef}
               src={poster.src}
               srcSet={poster.srcSet}
               alt=""
-              width={440}
-              height={460}
+              width={OVEN.poster.width}
+              height={OVEN.poster.height}
               fetchPriority="high"
               decoding="async"
-              className="absolute inset-0 size-full transition-opacity duration-200"
+              className="oven-hero__poster absolute transition-opacity duration-200"
             />
           </picture>
         </div>

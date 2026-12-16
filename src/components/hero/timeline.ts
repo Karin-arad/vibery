@@ -2,8 +2,8 @@
  * Pure maths for the oven hero, shared by the React component and the Three.js scene (and unit
  * tested). Progress `p` runs 0..1 over the hero's scroll range (the sticky 250vh section).
  *
- *   0.00-0.25  door opens, flames rise
- *   0.25-0.45  camera dives through the door into the cavity
+ *   0.00-0.25  the heading scrolls away, the door opens, the fire rises
+ *   0.25-0.45  camera dives through the open door into the cavity
  *   0.45-0.72  tunnel of app tiles streams past
  *   0.64-0.74  exit fades to the meringue ground, then the shelf rises over it
  */
@@ -27,21 +27,21 @@ export type HeroPhases = {
   tunnel: number;
   /** Fade to the meringue ground. */
   exit: number;
-  /** Opacity of the HTML text column over the scene. */
+  /** Opacity of the HTML heading over the scene. */
   text: number;
-  /** How far the oven has moved from its slot beside the text to the centre of the stage. */
+  /** How far the poster frame has grown from the poster on the page to cover the stage. */
   frame: number;
 };
 
 export function heroPhases(p: number): HeroPhases {
   return {
     door: easeInOut(seg(p, 0.015, 0.22)),
-    flame: smooth(seg(p, 0.07, 0.25)),
+    flame: smooth(seg(p, 0.06, 0.25)),
     dive: easeInOut(seg(p, 0.25, 0.45)),
     tunnel: seg(p, 0.45, 0.72),
     exit: smooth(seg(p, 0.64, 0.74)),
-    text: 1 - smooth(seg(p, 0.12, 0.26)),
-    frame: easeInOut(seg(p, 0.14, 0.4)),
+    text: 1 - smooth(seg(p, 0.01, 0.1)),
+    frame: easeInOut(seg(p, 0.24, 0.44)),
   };
 }
 
@@ -54,12 +54,13 @@ export function scrollProgress(scrolled: number, sectionHeight: number, stageHei
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /**
- * Where the oven's frame (the poster's frame) sits on the stage for a given scroll offset.
- * It starts on the poster slot and scrolls with the page until it reaches the vertical centre
- * (phones, where the slot is low), then moves to a centred rect that covers the stage.
+ * Where the poster's frame sits on the stage for a given scroll offset. It starts on the poster
+ * under the heading and rises with the page until the oven in it (at `ovenCentre`, 0..1 down the
+ * frame) reaches the middle of the stage, then holds; during the dive it grows to a centred rect
+ * that covers the stage.
  */
-export function ovenFrame(slot: Rect, stage: { w: number; h: number }, scrolled: number, frame: number): Rect {
-  const centreY = (stage.h - slot.h) / 2;
+export function ovenFrame(slot: Rect, stage: { w: number; h: number }, scrolled: number, frame: number, ovenCentre = 0.5): Rect {
+  const centreY = stage.h / 2 - ovenCentre * slot.h;
   const y = Math.max(slot.y - scrolled, Math.min(slot.y, centreY));
   const start = { x: slot.x, y, w: slot.w, h: slot.h };
   const aspect = slot.w / slot.h;
