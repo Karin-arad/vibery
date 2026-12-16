@@ -5,11 +5,18 @@ import { getCategories } from '@/lib/catalog/categories';
 import { createServerClient } from '@/lib/supabase/server';
 import { ListingForm } from '@/components/ListingForm';
 import type { Locale } from '@/i18n/routing';
+import { localeAlternates } from '@/lib/seo';
 
 export async function generateMetadata({ params }: PageProps<'/[locale]/me/apps/new'>): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'Listing' });
-  return { title: t('newMetaTitle'), robots: { index: false } };
+  return {
+    title: t('newMetaTitle'),
+    description: t('newMetaDescription'),
+    alternates: localeAlternates(locale as Locale, '/me/apps/new'),
+    openGraph: { description: t('newMetaDescription') },
+    robots: { index: false },
+  };
 }
 
 export default async function NewAppPage({ params }: PageProps<'/[locale]/me/apps/new'>) {

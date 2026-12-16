@@ -1,7 +1,21 @@
+import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { localeAlternates } from '@/lib/seo';
 import { SignInButton } from '@/components/SignInButton';
 import { safeNext } from '@/lib/auth/session';
 import type { Locale } from '@/i18n/routing';
+
+export async function generateMetadata({ params }: PageProps<'/[locale]/sign-in'>): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'Auth' });
+  return {
+    title: t('title'),
+    description: t('metaDescription'),
+    alternates: localeAlternates(locale as Locale, '/sign-in'),
+    openGraph: { description: t('metaDescription') },
+    robots: { index: false },
+  };
+}
 
 export default async function SignInPage({
   params,
