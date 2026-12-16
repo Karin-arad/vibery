@@ -147,3 +147,36 @@
     outline-offset: 3px;
   }
 }
+
+/*
+ * Oven hero (src/components/hero/OvenHero.tsx). The scene layout is a sticky stage under the header
+ * over the first 250vh; reduced motion (and no JS) collapses it to the poster beside the text.
+ */
+.oven-hero {
+  --hero-header: 69px;
+}
+.oven-hero--scene {
+  height: 250svh;
+}
+.oven-hero__stage {
+  top: var(--hero-header);
+  height: calc(100lvh - var(--hero-header));
+}
+.oven-hero__skip {
+  top: calc(100svh - 68px);
+}
+.oven-hero__skip-inline {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .oven-hero--scene {
+    height: auto;
+  }
+  .oven-hero__layer,
+  .oven-hero__skip-layer {
+    display: none;
+  }
+  .oven-hero__skip-inline {
+    display: inline-flex;
+  }
+}
