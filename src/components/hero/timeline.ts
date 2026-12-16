@@ -4,7 +4,7 @@
  *
  *   0.00-0.25  the heading scrolls away, the door opens, the fire rises
  *   0.25-0.45  camera dives through the open door into the cavity
- *   0.45-0.72  tunnel of app tiles streams past
+ *   0.45-0.74  flight down the fire tunnel past spiralling app cards (the spike's tunnel)
  *   0.64-0.74  exit fades to the meringue ground, then the shelf rises over it
  */
 
@@ -29,6 +29,8 @@ export type HeroPhases = {
   exit: number;
   /** Opacity of the HTML heading over the scene. */
   text: number;
+  /** Opacity of the tunnel caption ("Fresh apps, baked by people like you"). */
+  caption: number;
   /** How far the poster frame has grown from the poster on the page to cover the stage. */
   frame: number;
 };
@@ -38,9 +40,11 @@ export function heroPhases(p: number): HeroPhases {
     door: easeInOut(seg(p, 0.015, 0.22)),
     flame: smooth(seg(p, 0.06, 0.25)),
     dive: easeInOut(seg(p, 0.25, 0.45)),
-    tunnel: seg(p, 0.45, 0.72),
+    tunnel: seg(p, 0.45, 0.74),
     exit: smooth(seg(p, 0.64, 0.74)),
     text: 1 - smooth(seg(p, 0.01, 0.1)),
+    // In early in the flight, out before the meringue fade would wash it out.
+    caption: smooth(seg(p, 0.47, 0.52)) * (1 - smooth(seg(p, 0.61, 0.66))),
     frame: easeInOut(seg(p, 0.24, 0.44)),
   };
 }
@@ -75,30 +79,98 @@ export function ovenFrame(slot: Rect, stage: { w: number; h: number }, scrolled:
   };
 }
 
-export type HeroApp = { name: string; iconUrl: string | null };
-export type TunnelTile = { kind: 'icon'; url: string; name: string } | { kind: 'letter'; name: string } | { kind: 'brand'; color: string };
+/**
+ * An app for the tunnel's cards. `usage` is the already localised bottom line ("10+ uses"), or null
+ * when the app has too few opens to show one. There are no ratings yet, so none is ever shown.
+ */
+export type HeroApp = { name: string; iconUrl: string | null; tagline: string; usage: string | null };
 
-/** Brand tiles for an empty store: DESIGN.md colours only. */
-export const BRAND_TILES = ['#6D3FC4', '#F5E663', '#F9D7DF', '#E8DCCB', '#EDE6FA', '#5A31A8'];
-export const MAX_TILES = 12;
-const MIN_TILES = 4;
+export const MAX_TUNNEL_APPS = 12;
+export const TUNNEL_SLOTS = 24;
 
-/** Tiles for the tunnel: up to 12 real apps, repeated to at least 4; brand tiles when there are none. */
-export function tunnelTiles(apps: HeroApp[]): TunnelTile[] {
+/** Up to 12 distinct real apps for the tunnel, in the order given (fresh first, then popular). */
+export function tunnelApps(apps: HeroApp[]): HeroApp[] {
   const seen = new Set<string>();
-  const real: TunnelTile[] = [];
+  const out: HeroApp[] = [];
   for (const a of apps) {
-    const key = a.iconUrl ?? `name:${a.name}`;
+    const key = `${a.name}\u0000${a.iconUrl ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    real.push(a.iconUrl ? { kind: 'icon', url: a.iconUrl, name: a.name } : { kind: 'letter', name: a.name });
-    if (real.length === MAX_TILES) break;
+    out.push(a);
+    if (out.length === MAX_TUNNEL_APPS) break;
   }
-  if (real.length === 0) return BRAND_TILES.map((color) => ({ kind: 'brand', color }));
-  const out = [...real];
-  while (out.length < MIN_TILES) out.push(real[out.length % real.length]);
   return out;
 }
+
+/**
+ * Which app each of the tunnel's card slots shows: the apps in turn, repeated to fill the slots, so
+ * two neighbouring slots never show the same app (unless there is only one). Empty without apps.
+ */
+export function tunnelSlots(count: number, slots = TUNNEL_SLOTS): number[] {
+  if (count <= 0) return [];
+  return Array.from({ length: slots }, (_, i) => i % count);
+}
+
+/** A card's canvas (the spike's cardTex): 512 x 320 px, white with 36 px corners. */
+export const CARD = { w: 512, h: 320, inset: 8, radius: 36, pad: 36, icon: 96, iconRadius: 22, textGap: 24, textWidth: 430 };
+
+export type CardText = { text: string; x: number; y: number };
+export type CardLayout = {
+  align: 'left' | 'right';
+  icon: { x: number; y: number; size: number; radius: number };
+  name: CardText;
+  tagline: CardText[];
+  usage: CardText | null;
+};
+
+/** Cuts `text` to fit `max` px with an ellipsis. */
+function fit(text: string, max: number, measure: (s: string) => number) {
+  if (measure(text) <= max) return text;
+  const chars = [...text];
+  while (chars.length && measure(chars.join('').trimEnd() + '…') > max) chars.pop();
+  return chars.join('').trimEnd() + '…';
+}
+
+/**
+ * Where a card's parts go, as in the spike: the icon square top-left, the name beside it, the
+ * tagline wrapped below (two lines at most), and the usage line at the foot. Right to left mirrors
+ * it: icon top-right, text aligned right. `measure*` give text widths in the fonts drawn with.
+ */
+export function cardLayout(
+  app: HeroApp,
+  dir: 'ltr' | 'rtl',
+  measureName: (s: string) => number,
+  measureTagline: (s: string) => number,
+): CardLayout {
+  const { w, pad, icon, textGap, textWidth } = CARD;
+  const rtl = dir === 'rtl';
+  const start = rtl ? w - pad : pad; // text edge for the tagline and usage line
+  const nameEdge = rtl ? w - pad - icon - textGap : pad + icon + textGap;
+  const nameMax = w - pad * 2 - icon - textGap;
+  const lines: string[] = [];
+  let line = '';
+  for (const word of app.tagline.trim().split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measureTagline(next) > textWidth) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  const shown = lines.slice(0, 2);
+  if (lines.length > 2) shown[1] = fit(`${shown[1]} ${lines.slice(2).join(' ')}`, textWidth, measureTagline);
+  else if (shown.length) shown[shown.length - 1] = fit(shown[shown.length - 1], textWidth, measureTagline);
+  return {
+    align: rtl ? 'right' : 'left',
+    icon: { x: rtl ? w - pad - icon : pad, y: pad, size: icon, radius: CARD.iconRadius },
+    name: { text: fit(app.name.trim(), nameMax, measureName), x: nameEdge, y: 82 },
+    tagline: shown.map((text, i) => ({ text, x: start, y: 190 + i * 36 })),
+    usage: app.usage ? { text: app.usage, x: start, y: 284 } : null,
+  };
+}
+
+/** The letter for an app without an icon, as AppIcon draws it. */
+export const iconLetter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '';
 
 export type HeroModeEnv = {
   reducedMotion: boolean;

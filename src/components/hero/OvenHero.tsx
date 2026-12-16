@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { OVEN } from './oven.generated';
-import { heroPhases, scrollProgress, tunnelTiles, type HeroApp, type Rect } from './timeline';
+import { heroPhases, scrollProgress, tunnelApps, type HeroApp, type Rect } from './timeline';
 import { markHeroSceneFailed, useHeroMode } from './useHeroMode';
 import type { OvenScene } from './scene';
 
@@ -31,11 +31,17 @@ export function OvenHero({
   children,
   apps,
   skipLabel,
+  caption,
+  dir = 'ltr',
   shelfId,
 }: {
   children: ReactNode;
   apps: HeroApp[];
   skipLabel: string;
+  /** The line that fades in mid-tunnel. */
+  caption: string;
+  /** The page direction: the tunnel's cards are laid out right to left in Hebrew. */
+  dir?: 'ltr' | 'rtl';
   shelfId: string;
 }) {
   const mode = useHeroMode();
@@ -46,8 +52,10 @@ export function OvenHero({
   const posterRef = useRef<HTMLImageElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const exitRef = useRef<HTMLDivElement>(null);
+  const captionRef = useRef<HTMLParagraphElement>(null);
   const [ready, setReady] = useState(false);
-  const tiles = useMemo(() => tunnelTiles(apps), [apps]);
+  const [icons, setIcons] = useState(0);
+  const cards = useMemo(() => tunnelApps(apps), [apps]);
 
   useEffect(() => {
     if (mode !== 'scene') return;
@@ -81,6 +89,7 @@ export function OvenHero({
         text.style.pointerEvents = ph.text < 0.05 ? 'none' : '';
       }
       if (exitRef.current) exitRef.current.style.opacity = String(ph.exit);
+      if (captionRef.current) captionRef.current.style.opacity = String(ph.caption);
       // The Cycles still stays on top until the visitor scrolls; then the live scene takes over.
       const showPoster = !isReady || m.progress < 0.004;
       poster.style.opacity = showPoster ? '1' : '0';
@@ -108,14 +117,37 @@ export function OvenHero({
     io.observe(section);
     document.addEventListener('visibilitychange', setActive);
 
+    // The page's fonts (next/font names them per build, so read them from the CSS variables).
+    // Hebrew cards use Rubik, then Varela Round (DESIGN.md); English ones Bricolage, then Rubik.
+    const root = getComputedStyle(document.documentElement);
+    const face = (v: string) => root.getPropertyValue(v).trim();
+    const fonts =
+      dir === 'rtl'
+        ? { text: `${face('--font-rubik')}, ${face('--font-varela')}, sans-serif`, heading: `${face('--font-rubik')}, ${face('--font-varela')}, sans-serif` }
+        : { text: `${face('--font-bricolage')}, ${face('--font-rubik')}, sans-serif`, heading: `${face('--font-bricolage')}, ${face('--font-rubik')}, sans-serif` };
+    const sample = cards.map((a) => `${a.name} ${a.tagline} ${a.usage ?? ''}`).join(' ');
+    const fontsLoaded = () =>
+      document.fonts.ready
+        .then(() =>
+          Promise.all(
+            [`400 26px ${fonts.text}`, `600 26px ${fonts.text}`, `600 40px ${fonts.heading}`, `800 52px ${fonts.heading}`].map((f) =>
+              document.fonts.load(f, sample || 'A'),
+            ),
+          ),
+        )
+        .catch(() => undefined);
+
     // Load Three.js and the model only after the page has painted and settled.
     const start = () => {
       if (cancelled) return;
-      import('./scene')
-        .then(({ createOvenScene }) =>
+      Promise.all([import('./scene'), fontsLoaded()])
+        .then(([{ createOvenScene }]) =>
           createOvenScene({
             canvas,
-            tiles,
+            apps: cards,
+            dir,
+            fonts,
+            onIcon: () => setIcons((n) => n + 1),
             coarsePointer: matchMedia('(pointer: coarse)').matches,
             onReady: () => {
               isReady = true;
@@ -156,7 +188,7 @@ export function OvenHero({
       if (text) text.style.opacity = text.style.pointerEvents = '';
       poster.style.opacity = '';
     };
-  }, [mode, tiles]);
+  }, [mode, cards, dir]);
 
   const skip = (e: MouseEvent<HTMLAnchorElement>) => {
     const target = document.getElementById(shelfId);
@@ -174,6 +206,7 @@ export function OvenHero({
       ref={sectionRef}
       data-hero-mode={mode}
       data-hero-ready={ready ? '' : undefined}
+      data-hero-icons={scene ? icons : undefined}
       className={`oven-hero relative ${scene ? 'oven-hero--scene' : ''}`}
     >
       {scene && (
@@ -182,6 +215,13 @@ export function OvenHero({
             {mode === 'scene' && (
               <canvas ref={canvasRef} className="block size-full opacity-0" />
             )}
+            {/* Decorative like the scene it captions (the layer is aria-hidden), but real translated text. */}
+            <p
+              ref={captionRef}
+              className="oven-hero__caption absolute inset-x-0 bottom-[15%] px-6 text-center font-heading text-[clamp(1.25rem,2.2vw,1.75rem)] font-bold leading-tight text-meringue opacity-0"
+            >
+              {caption}
+            </p>
             <div ref={exitRef} className="absolute inset-0 bg-meringue opacity-0" />
           </div>
         </div>

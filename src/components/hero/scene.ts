@@ -13,19 +13,16 @@
 import {
   AdditiveBlending,
   BackSide,
-  BoxGeometry,
+  CircleGeometry,
+  CylinderGeometry,
   CanvasTexture,
   Color,
   DirectionalLight,
   DoubleSide,
+  Fog,
   Group,
   HemisphereLight,
-  InstancedBufferAttribute,
-  InstancedMesh,
-  LinearFilter,
-  LinearMipmapLinearFilter,
   Material,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
@@ -49,7 +46,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OVEN } from './oven.generated';
-import { clamp, easeInOut, heroPhases, lerp, MAX_TILES, ovenFrame, seg, smooth, type Rect, type TunnelTile } from './timeline';
+import { CARD, cardLayout, clamp, easeInOut, heroPhases, iconLetter, lerp, ovenFrame, seg, smooth, tunnelSlots, type HeroApp, type Rect } from './timeline';
 
 const C = {
   chocolate: '#2A1712',
@@ -68,21 +65,38 @@ const CAVITY_Y = OVEN.cavity.y; // centre height of the cavity opening
 const BACK_Z = OVEN.cavity.back;
 const OVEN_CENTRE = OVEN.oven.y + OVEN.oven.h / 2; // the oven's centre in the poster frame (0..1, top down)
 
-// The tunnel: the cavity continues into a long chocolate gallery, its two walls hung with app
-// cards on brass rails, ending in a meringue doorway (the shop).
-const G = { halfW: 0.6, halfH: 0.46, start: -0.27, first: -0.95, gap: 0.5, columns: 30, rows: [-0.17, 0.17], card: 0.3 };
-const TUNNEL_END = G.first - G.columns * G.gap - 0.6;
+// The tunnel, copied from the spike at the oven's 0.4 scale: an open cylinder walled with flowing
+// fire, white app cards spiralling round its axis on the golden angle, a cream exit disc at the end.
+const S = 0.4;
+const T = {
+  radius: 1.5 * S,
+  length: 34 * S,
+  start: BACK_Z, // the tunnel's mouth is the cavity's back wall
+  cardW: 0.8 * S,
+  cardH: 0.5 * S,
+  first: 1.5 * S, // first card, behind the mouth
+  step: 1.25 * S, // card spacing down the axis
+  ring: 0.72, // cards sit at 72% of the radius
+};
+const TUNNEL_END = T.start - T.length;
+const FLIGHT_END = TUNNEL_END + 3 * S; // the camera stops short of the exit disc, as in the spike
+const TUNNEL_DARK = '#1A0E0B';
 
 export type OvenSceneOptions = {
   canvas: HTMLCanvasElement;
-  tiles: TunnelTile[];
+  /** Up to 12 distinct real apps for the tunnel's cards (tunnelApps). */
+  apps: HeroApp[];
+  /** Card layout: right to left in Hebrew. */
+  dir?: 'ltr' | 'rtl';
   /** Called once the first frame matching the poster is on the canvas. */
   onReady: () => void;
   /** WebGL context lost or failed to start: the component falls back to the poster. */
   onFail: () => void;
-  /** Font family for letter tiles (apps without an icon). */
-  fontFamily?: string;
+  /** Font stacks for the card text and the letter tiles (CSS font-family values). */
+  fonts?: { text: string; heading: string };
   coarsePointer?: boolean;
+  /** Called each time an app's real icon is drawn onto its card. */
+  onIcon?: () => void;
 };
 
 export type OvenScene = {
@@ -94,13 +108,13 @@ export type OvenScene = {
 
 // ------------------------------------------------------------------ shaders
 
-const NOISE = /* glsl */ `
+const noise = (octaves = 5) => /* glsl */ `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
-  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < ${octaves}; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
 `;
 
 /**
@@ -126,7 +140,7 @@ function flameMaterial(seed: number) {
     fragmentShader: /* glsl */ `
       uniform float uTime, uAmt, uSeed, uFade;
       varying vec2 vUv; varying float vNear;
-      ${NOISE}
+      ${noise()}
       void main(){
         vec2 uv = vUv;
         float t = uTime * 1.6 + uSeed * 10.0;
@@ -164,114 +178,31 @@ function floorMaterial(closed: Texture, open: Texture) {
   });
 }
 
-function cardMaterial(atlas: Texture, cols: number, rows: number) {
-  return new ShaderMaterial({
-    transparent: true,
-    uniforms: {
-      uAtlas: { value: atlas },
-      uGrid: { value: [cols, rows] },
-      uExit: { value: 0 },
-      uEnd: { value: TUNNEL_END },
-      uMeringue: { value: new Color(C.meringue) },
-      uDark: { value: new Color('#170B08') },
-      uSugar: { value: new Color(C.sugar) },
-      uLatte: { value: new Color(C.latte) },
-    },
-    vertexShader: /* glsl */ `
-      attribute float aCell;
-      varying vec2 vUv; varying float vCell, vDepth, vWorldZ;
-      void main(){
-        vUv = uv; vCell = aCell;
-        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
-        vWorldZ = w.z;
-        vec4 mv = viewMatrix * w;
-        vDepth = -mv.z;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uAtlas; uniform vec2 uGrid; uniform float uExit, uEnd;
-      uniform vec3 uMeringue, uDark, uSugar, uLatte;
-      varying vec2 vUv; varying float vCell, vDepth, vWorldZ;
-      float rbox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-      void main(){
-        vec2 p = vUv - 0.5;
-        float card = rbox(p, vec2(0.5), 0.12);
-        float aa = fwidth(card) * 1.2;
-        float alpha = 1.0 - smoothstep(-aa, aa, card);
-        if (alpha < 0.01) discard;
-        float icon = rbox(p, vec2(0.34), 0.34 * 2.0 * 0.22);
-        float iaa = fwidth(icon) * 1.2;
-        float inIcon = 1.0 - smoothstep(-iaa, iaa, icon);
-        float id = floor(vCell + 0.5); // varyings are not exact integers
-        vec2 cell = vec2(mod(id, uGrid.x), floor(id / uGrid.x));
-        vec2 iuv = clamp(p / 0.68 + 0.5, 0.0, 1.0);
-        vec2 uv = (cell + vec2(iuv.x, 1.0 - iuv.y)) / uGrid;
-        uv.y = 1.0 - uv.y;
-        vec3 ic = texture2D(uAtlas, uv).rgb;
-        // A hairline latte border round the card and the icon, as in the store.
-        vec3 c = mix(uSugar, uLatte, smoothstep(-0.02, -0.006, card));
-        c = mix(c, ic, inIcon);
-        c = mix(c, uLatte, inIcon * smoothstep(-0.012, 0.0, icon) * 0.8);
-        float light = smoothstep(8.0, 1.0, vDepth);
-        c = mix(uDark, c, light);
-        float toEnd = vWorldZ - uEnd;
-        c = mix(c, mix(c, uMeringue, 0.35), smoothstep(3.0, 0.0, toEnd));
-        c = mix(c, uMeringue, uExit * 0.6);
-        gl_FragColor = vec4(c, alpha);
-      }`,
-  });
-}
-
-/** Gallery walls: chocolate enamel with brass rails under each row of cards, warming towards the doorway. */
-function wallMaterial() {
+/**
+ * The tunnel wall (the spike's): flowing fbm fire on the inside of the cylinder, chocolate through
+ * plum and pink to lemon, mirrored round the circumference and streaming down the length. Phones
+ * get fewer octaves.
+ */
+function wallMaterial(octaves: number) {
   return new ShaderMaterial({
     side: BackSide,
-    polygonOffset: true,
-    polygonOffsetFactor: 2,
-    polygonOffsetUnits: 2,
-    uniforms: {
-      uEnd: { value: TUNNEL_END },
-      uExit: { value: 0 },
-      uBase: { value: new Color('#2E1A15') },
-      uFloor: { value: new Color('#1E100C') },
-      uBrass: { value: new Color('#E6D23A') },
-      uSeam: { value: new Color(C.cocoa) },
-      uWarm: { value: new Color(C.macaron) },
-      uMeringue: { value: new Color(C.meringue) },
-      uPlum: { value: new Color(C.plum) },
-    },
+    toneMapped: false,
+    uniforms: { uTime: { value: 0 }, uExit: { value: 0 } },
     vertexShader: /* glsl */ `
-      varying vec3 vWorld, vNormalW; varying float vDepth;
-      void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
-        vNormalW = normalize(mat3(modelMatrix) * normal);
-        vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform float uEnd, uExit;
-      uniform vec3 uBase, uFloor, uBrass, uSeam, uWarm, uMeringue, uPlum;
-      varying vec3 vWorld, vNormalW; varying float vDepth;
+      uniform float uTime, uExit; varying vec2 vUv;
+      ${noise(octaves)}
       void main(){
-        float y = vWorld.y - ${CAVITY_Y.toFixed(3)};
-        bool side = abs(vNormalW.x) > 0.5;
-        vec3 c = side ? uBase : uFloor;
-        float px = 0.0015 + vDepth * 0.0009;
-        if (side) {
-          // Brass rails just under each row of cards.
-          float r1 = abs(y - (${(G.rows[0] - G.card / 2 - 0.02).toFixed(3)}));
-          float r2 = abs(y - (${(G.rows[1] - G.card / 2 - 0.02).toFixed(3)}));
-          float rail = 1.0 - smoothstep(0.004, 0.004 + px, min(r1, r2));
-          c = mix(c, uBrass * 0.75, rail);
-        } else {
-          // Fine seams on the floor and ceiling, running down the gallery.
-          float seam = abs(fract(vWorld.x / 0.2 + 0.5) - 0.5) * 0.2;
-          c = mix(c, uSeam, (1.0 - smoothstep(0.0, px, seam)) * 0.25);
-        }
-        c *= mix(0.3, 1.0, smoothstep(10.0, 0.6, vDepth));
-        float toEnd = vWorld.z - uEnd;
-        c = mix(c, uWarm * 0.6, smoothstep(5.0, 0.0, toEnd) * 0.45);
-        c = mix(c, uMeringue, smoothstep(1.4, 0.0, toEnd) * 0.8);
-        // A plum memory of the flames at the entrance.
-        c += uPlum * 0.1 * smoothstep(2.0, 0.0, ${G.start.toFixed(3)} - vWorld.z);
-        c = mix(c, uMeringue, uExit * 0.5);
+        vec2 p = vec2(abs(vUv.x - 0.5) * 16.0, vUv.y * 40.0 + uTime * 3.0);
+        float f = fbm(p + fbm(p * 0.7));
+        vec3 choc = vec3(0.10, 0.05, 0.04), plum = vec3(0.427, 0.247, 0.769), pink = vec3(0.976, 0.62, 0.78), lemon = vec3(0.96, 0.9, 0.39);
+        vec3 c = mix(choc, plum, smoothstep(0.35, 0.55, f));
+        c = mix(c, pink, smoothstep(0.55, 0.7, f));
+        c = mix(c, lemon, smoothstep(0.72, 0.85, f));
+        c = mix(c, vec3(0.98, 0.961, 0.925), uExit * 0.5); // meringue
+        // Written as display colours, like the flames (and the spike): no tone map, no conversion.
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -279,60 +210,124 @@ function wallMaterial() {
 
 // ------------------------------------------------------------------ helpers
 
-async function drawAtlas(tiles: TunnelTile[], fontFamily: string) {
-  const n = Math.min(tiles.length, MAX_TILES);
-  const cols = 4;
-  const rows = Math.ceil(n / cols);
-  const cell = 256;
+/**
+ * One app card on a canvas (the spike's cardTex), with the app's real icon, name, tagline and usage
+ * line. It is drawn at once with the letter tile and drawn again when the icon has loaded.
+ */
+function appCard(app: HeroApp, dir: 'ltr' | 'rtl', fonts: { text: string; heading: string }, onIcon: () => void) {
   const canvas = document.createElement('canvas');
-  canvas.width = cols * cell;
-  canvas.height = rows * cell;
+  canvas.width = CARD.w;
+  canvas.height = CARD.h;
   const g = canvas.getContext('2d')!;
-  const load = (url: string) =>
-    new Promise<HTMLImageElement | null>((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous'; // Supabase storage serves CORS headers; required for WebGL textures
-      img.decoding = 'async';
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = url;
-    });
-  const images = await Promise.all(tiles.slice(0, n).map((t) => (t.kind === 'icon' ? load(t.url) : Promise.resolve(null))));
-  tiles.slice(0, n).forEach((t, i) => {
-    const x = (i % cols) * cell;
-    const y = Math.floor(i / cols) * cell;
-    const img = images[i];
-    if (img) {
-      // Cover-fit into the square cell.
-      const s = Math.max(cell / img.naturalWidth, cell / img.naturalHeight);
-      const w = img.naturalWidth * s;
-      const h = img.naturalHeight * s;
-      g.fillStyle = C.sugar;
-      g.fillRect(x, y, cell, cell);
-      g.drawImage(img, x + (cell - w) / 2, y + (cell - h) / 2, w, h);
-      return;
-    }
-    if (t.kind === 'brand') {
-      g.fillStyle = t.color;
-      g.fillRect(x, y, cell, cell);
-      return;
-    }
-    // Letter tile, as AppIcon draws it for apps without an icon.
-    g.fillStyle = '#EDE6FA';
-    g.fillRect(x, y, cell, cell);
-    g.fillStyle = C.chocolate;
-    g.font = `800 ${cell * 0.46}px ${fontFamily}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText([...t.name.trim()][0]?.toUpperCase() ?? '', x + cell / 2, y + cell / 2 + cell * 0.03);
-  });
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
-  tex.minFilter = LinearMipmapLinearFilter;
-  tex.magFilter = LinearFilter;
   tex.anisotropy = 4;
-  return { tex, cols, rows, count: n };
+  const nameFont = `600 40px ${fonts.heading}`;
+  const taglineFont = `400 26px ${fonts.text}`;
+  const usageFont = `600 26px ${fonts.text}`;
+  const measure = (font: string) => (s: string) => ((g.font = font), g.measureText(s).width);
+  const layout = cardLayout(app, dir, measure(nameFont), measure(taglineFont));
+  let image: HTMLImageElement | null = null;
+
+  const draw = () => {
+    g.clearRect(0, 0, CARD.w, CARD.h);
+    g.direction = dir;
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = C.sugar;
+    g.beginPath();
+    g.roundRect(CARD.inset, CARD.inset, CARD.w - CARD.inset * 2, CARD.h - CARD.inset * 2, CARD.radius);
+    g.fill();
+    const { x, y, size, radius } = layout.icon;
+    g.save();
+    g.beginPath();
+    g.roundRect(x, y, size, size, radius);
+    g.clip();
+    if (image) {
+      // Cover-fit into the rounded square, on white for icons with transparency.
+      const s = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+      const w = image.naturalWidth * s;
+      const h = image.naturalHeight * s;
+      g.fillStyle = C.sugar;
+      g.fillRect(x, y, size, size);
+      g.drawImage(image, x + (size - w) / 2, y + (size - h) / 2, w, h);
+    } else {
+      // The letter tile, as AppIcon draws it for apps without an icon.
+      g.fillStyle = '#EDE6FA';
+      g.fillRect(x, y, size, size);
+      g.fillStyle = C.chocolate;
+      g.font = `800 52px ${fonts.heading}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(iconLetter(app.name), x + size / 2, y + size / 2 + 3);
+      g.textBaseline = 'alphabetic';
+    }
+    g.restore();
+    // A hairline latte edge round the icon, as in the store.
+    g.strokeStyle = C.latte;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.roundRect(x + 1, y + 1, size - 2, size - 2, radius);
+    g.stroke();
+    g.textAlign = layout.align;
+    g.fillStyle = C.chocolate;
+    g.font = nameFont;
+    g.fillText(layout.name.text, layout.name.x, layout.name.y);
+    g.fillStyle = C.cocoa;
+    g.font = taglineFont;
+    for (const l of layout.tagline) g.fillText(l.text, l.x, l.y);
+    if (layout.usage) {
+      g.fillStyle = C.chocolate;
+      g.font = usageFont;
+      g.fillText(layout.usage.text, layout.usage.x, layout.usage.y);
+    }
+    tex.needsUpdate = true;
+  };
+  draw();
+
+  let cancelled = false;
+  if (app.iconUrl) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // Supabase storage serves CORS headers; required for WebGL textures
+    img.decoding = 'async';
+    img.onload = () => {
+      if (cancelled || !img.naturalWidth) return;
+      image = img;
+      draw();
+      onIcon();
+    };
+    img.src = app.iconUrl;
+  }
+  return {
+    tex,
+    dispose() {
+      cancelled = true;
+      tex.dispose();
+    },
+  };
 }
+
+/** The glowing cream exit disc: white through meringue to a fading macaron rim. */
+function exitTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+  gr.addColorStop(0, C.sugar);
+  gr.addColorStop(0.55, C.meringue);
+  gr.addColorStop(0.8, 'rgba(249,215,223,.7)');
+  gr.addColorStop(1, 'rgba(249,215,223,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 256, 256);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** A small deterministic random for the cards' spin, so every visit (and screenshot) is the same. */
+const rand = (i: number) => {
+  const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
 
 /** A dark studio for reflections: the same softboxes as the Blender scene, nothing else. */
 function studioEnvironment(renderer: WebGLRenderer) {
@@ -505,49 +500,46 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   scene.add(floor);
 
   // ---- tunnel
-  const style = getComputedStyle(document.body);
-  const atlas = await drawAtlas(opts.tiles, opts.fontFamily ?? style.fontFamily);
+  const fonts = opts.fonts ?? { text: getComputedStyle(document.body).fontFamily, heading: getComputedStyle(document.body).fontFamily };
+  const dir = opts.dir ?? 'ltr';
   const tunnel = new Group();
   tunnel.visible = false;
+  tunnel.position.set(0, CAVITY_Y, T.start);
   scene.add(tunnel);
-  const wallMat = wallMaterial();
-  const wallLen = G.start - TUNNEL_END;
-  const wall = new Mesh(new BoxGeometry(G.halfW * 2, G.halfH * 2, wallLen), wallMat);
-  wall.position.set(0, CAVITY_Y, G.start - wallLen / 2);
-  tunnel.add(wall);
+  const wallMat = wallMaterial(opts.coarsePointer ? 3 : 5);
+  const tube = new Mesh(new CylinderGeometry(T.radius, T.radius, T.length, 48, 1, true), wallMat);
+  tube.rotation.x = Math.PI / 2;
+  tube.position.z = -T.length / 2;
+  tunnel.add(tube);
 
-  const cardGeo = new PlaneGeometry(G.card, G.card);
-  const cardMat = cardMaterial(atlas.tex, atlas.cols, atlas.rows);
-  const count = G.columns * G.rows.length * 2;
-  const cardsMesh = new InstancedMesh(cardGeo, cardMat, count);
-  const cells = new Float32Array(count);
-  const m4 = new Matrix4();
-  const up = new Vector3(0, 1, 0);
-  const inward = new Vector3();
-  const along = new Vector3();
-  let i = 0;
-  for (let k = 0; k < G.columns; k++) {
-    for (const side of [-1, 1]) {
-      for (let r = 0; r < G.rows.length; r++) {
-        inward.set(-side, 0, 0); // faces the aisle
-        along.crossVectors(up, inward);
-        // Right-hand rows sit half a step on, so the two walls interleave.
-        const z = G.first - k * G.gap - (side > 0 ? G.gap / 2 : 0);
-        m4.makeBasis(along, up, inward).setPosition(side * (G.halfW - 0.02), CAVITY_Y + G.rows[r], z);
-        cardsMesh.setMatrixAt(i, m4);
-        // Neighbours differ even when only a few apps repeat.
-        cells[i] = (k * 4 + r * 2 + (side > 0 ? 1 : 0)) % atlas.count;
-        i++;
-      }
-    }
-  }
-  cardGeo.setAttribute('aCell', new InstancedBufferAttribute(cells, 1));
-  cardsMesh.frustumCulled = false;
-  tunnel.add(cardsMesh);
-  // The doorway at the end: meringue light, the shop beyond.
-  const doorway = new Mesh(new PlaneGeometry(G.halfW * 2, G.halfH * 2), new MeshBasicMaterial({ color: C.meringue, toneMapped: false }));
-  doorway.position.set(0, CAVITY_Y, TUNNEL_END + 0.001);
-  tunnel.add(doorway);
+  const cardTextures = opts.apps.map((a) => appCard(a, dir, fonts, () => opts.onIcon?.()));
+  const cardMats = cardTextures.map(
+    (c) => new MeshBasicMaterial({ map: c.tex, transparent: true, side: DoubleSide, toneMapped: false, depthWrite: false }),
+  );
+  const cardGeo = new PlaneGeometry(T.cardW, T.cardH);
+  const cards: { mesh: Mesh; base: Quaternion; spin: number }[] = [];
+  const zAxis = new Vector3(0, 0, 1);
+  tunnelSlots(opts.apps.length).forEach((app, idx) => {
+    const mesh = new Mesh(cardGeo, cardMats[app]);
+    const ang = idx * 2.399; // the golden angle
+    const z = -T.first - idx * T.step;
+    const r = T.radius * T.ring;
+    mesh.position.set(Math.cos(ang) * r, Math.sin(ang) * r, z);
+    // Facing back up the tunnel, towards the camera coming down it (set before parenting: local coords).
+    mesh.lookAt(0, 0, z + 2.5 * S);
+    tunnel.add(mesh);
+    cards.push({ mesh, base: mesh.quaternion.clone(), spin: (rand(idx) - 0.5) * 0.6 });
+  });
+  const spinQ = new Quaternion();
+  const exitTex = exitTexture();
+  const exitDisc = new Mesh(
+    new CircleGeometry(T.radius * 1.15, 48),
+    new MeshBasicMaterial({ map: exitTex, transparent: true, fog: false, toneMapped: false, depthWrite: false }),
+  );
+  exitDisc.position.z = -T.length + 0.05 * S;
+  tunnel.add(exitDisc);
+  const tunnelFog = new Fog(TUNNEL_DARK, 14 * S, 30 * S);
+  const roll = new Quaternion();
 
   // ---- camera
   const camera = new PerspectiveCamera(posterCam.fov, posterCam.aspect, 0.01, 40);
@@ -566,7 +558,7 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     new Vector3(0, 0.72, doorEnd + 0.9),
     new Vector3(0, 0.4, doorEnd - 0.1),
     new Vector3(0, CAVITY_Y - 0.02, 0.2),
-    new Vector3(0, CAVITY_Y, G.start),
+    new Vector3(0, CAVITY_Y, T.start),
   ];
   const catmull = (pts: Vector3[], t: number, out: Vector3) => {
     const n = pts.length - 1;
@@ -588,6 +580,7 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   let raf = 0;
   let last = performance.now();
   let time = OVEN.flameTime;
+  let spinTime = 0; // the cards turn only while the tunnel is on screen, as in the spike
   let readySent = false;
   let disposed = false;
   let slowFrames = 0;
@@ -634,15 +627,19 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
 
     // Camera: poster pose -> dive -> tunnel.
     const d = ph.dive;
-    const travel = smooth(seg(p, 0.45, 1)) * 0.92 + seg(p, 0.45, 1) * 0.08;
+    // The flight: eases off the dive, then streams down the tunnel at the spike's pace.
+    const fly = ph.tunnel;
+    const travel = smooth(fly) * 0.35 + fly * 0.65;
     if (p < 0.45) {
       catmull(dive, d, camera.position);
       camera.quaternion.slerpQuaternions(qStart, qForward, easeInOut(seg(d, 0.05, 0.8)));
       camera.near = 0.01;
     } else {
-      camera.position.set(0, CAVITY_Y, lerp(G.start, TUNNEL_END + 0.5, travel));
+      camera.position.set(0, CAVITY_Y, lerp(T.start, FLIGHT_END, travel));
       camera.near = 0.03;
-      camera.quaternion.copy(qForward);
+      // The spike's roll: a slow sway plus a steady turn as the camera flies on.
+      roll.setFromAxisAngle(zAxis, Math.sin(time * 0.5) * 0.04 * smooth(seg(fly, 0, 0.1)) + fly * 0.6);
+      camera.quaternion.copy(qForward).multiply(roll);
     }
     camera.fov = lerp(posterFov, 62, smooth(seg(d, 0.2, 1)));
     camera.aspect = posterAspect;
@@ -659,8 +656,15 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     const backFade = smooth(seg(d, 0.52, 0.8));
     backMat.opacity = 1 - backFade;
     back.visible = backFade < 0.999;
-    cardMat.uniforms.uExit.value = ph.exit;
     wallMat.uniforms.uExit.value = ph.exit;
+    wallMat.uniforms.uTime.value = time;
+    if (tunnel.visible) {
+      for (const c of cards) c.mesh.quaternion.copy(c.base).multiply(spinQ.setFromAxisAngle(zAxis, c.spin * spinTime));
+    }
+    // Inside, the dark of the tunnel: far cards sink into it, and nothing of the page shows through.
+    const deep = tunnel.visible && !oven.visible;
+    scene.fog = deep ? tunnelFog : null;
+    renderer.setClearColor(TUNNEL_DARK, deep ? 1 : 0);
 
     renderer.clear();
     if (interior.visible) renderer.render(interior, camera as Camera);
@@ -677,6 +681,7 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     time += dt;
+    if (tunnel.visible) spinTime += dt;
     const target = state.progress;
     const k = 1 - Math.exp(-dt * 9);
     shown += (target - shown) * k;
@@ -691,7 +696,10 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
       size.w = size.h = 0;
       slowFrames = 0;
     }
-    const animating = shown !== target || (heroPhases(shown).flame > 0.001 && camera.position.z > BACK_Z - 0.3);
+    const animating =
+      shown !== target ||
+      (heroPhases(shown).flame > 0.001 && camera.position.z > BACK_Z - 0.3) ||
+      (tunnel.visible && heroPhases(shown).exit < 1);
     if (animating) raf = requestAnimationFrame(loop);
   }
 
@@ -744,7 +752,8 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
           m.dispose();
         }
       });
-      atlas.tex.dispose();
+      cardTextures.forEach((c) => c.dispose());
+      exitTex.dispose();
       floorClosed.dispose();
       floorOpen.dispose();
       envRT.dispose();

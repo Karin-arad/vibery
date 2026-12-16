@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import type { Locale } from '@/i18n/routing';
+import { getDirection, type Locale } from '@/i18n/routing';
 import { pageLocale } from '@/i18n/locale';
 import { getCategories } from '@/lib/catalog/categories';
-import { bakeHref } from '@/lib/catalog/format';
+import { bakeHref, localizeCount } from '@/lib/catalog/format';
 import { searchApps } from '@/lib/catalog/search';
 import { localeAlternates } from '@/lib/seo';
 import { EmptyPanel } from '@/components/EmptyPanel';
@@ -22,10 +22,11 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
   const { locale: raw } = await params;
   const locale = pageLocale(raw);
   setRequestLocale(locale);
-  const [t, tBrand, tNav, categories, fresh, popular] = await Promise.all([
+  const [t, tBrand, tNav, tCard, categories, fresh, popular] = await Promise.all([
     getTranslations('Home'),
     getTranslations('Brand'),
     getTranslations('Nav'),
+    getTranslations('Card'),
     getCategories(locale),
     searchApps({ sort: 'new', locale }),
     searchApps({ sort: 'popular', locale }),
@@ -55,12 +56,18 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
     </section>
   );
 
-  // Up to 12 real apps for the hero's tunnel: fresh first, then popular.
-  const heroApps = [...fresh.items, ...popular.items].map((a) => ({ name: a.name, iconUrl: a.iconUrl }));
+  // Real apps for the hero's tunnel cards (up to 12 distinct): fresh first, then popular. The bottom
+  // line is the usage count when there is one; there are no ratings yet, so none is shown.
+  const heroApps = [...fresh.items, ...popular.items].map((a) => ({
+    name: a.name,
+    iconUrl: a.iconUrl,
+    tagline: a.tagline,
+    usage: a.usage ? tCard('uses', { count: localizeCount(a.usage, locale) }) : null,
+  }));
 
   return (
     <main className="flex flex-col pb-20">
-      <OvenHero apps={heroApps} skipLabel={t('skipToShelf')} shelfId="shelf">
+      <OvenHero apps={heroApps} skipLabel={t('skipToShelf')} caption={t('tunnelCaption')} dir={getDirection(locale)} shelfId="shelf">
         <h1 className="text-display">{tBrand('name')}</h1>
         <p className="font-heading text-[clamp(1.25rem,2.4vw,1.875rem)] font-bold leading-[1.15] tracking-[-0.01em]">
           {tBrand.rich('taglineRich', {
