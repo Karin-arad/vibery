@@ -22,6 +22,8 @@ type Seed = {
   opens?: number;
   screenshots?: number;
   translation?: { locale: 'en' | 'he'; name: string; tagline: string; description: string };
+  /** A drawn icon (HTML body), instead of the default letter tile. */
+  iconHtml?: string;
 };
 
 // App colours are the fixtures' own (builders' icons), not Vibery UI colours.
@@ -31,6 +33,11 @@ const SEEDS: Seed[] = [
     description:
       'You write the first line, Pocket Poet suggests the next three, and you pick, change or ignore them. It keeps your rhyme scheme, counts syllables for haiku, and saves every draft so you can come back to it.',
     category: 'writing', is_pwa: true, tags: ['poetry', 'haiku'], app_languages: ['en', 'he'], opens: 12, screenshots: 3,
+    // A pictorial icon, not a letter, so the hero's tunnel visibly draws real icon images.
+    iconHtml: `<div style="width:256px;height:256px;background:radial-gradient(circle at 30% 25%,#FFE3D6,#FFB4A2 55%,#E9806B)">
+      <svg style="display:block" width="256" height="256" viewBox="0 0 256 256"><path d="M188 40c-58 10-104 58-116 128l-16 44 12 4 18-42c58-10 98-56 102-134z" fill="#fff"/>
+      <path d="M180 56C140 80 104 122 86 170" stroke="#E9806B" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <circle cx="70" cy="214" r="12" fill="#2A1712"/></svg></div>`,
     daysOld: 0, // newest, so it leads the Fresh shelf even with other local data
     translation: {
       locale: 'he', name: 'משורר כיס', tagline: 'כותבים שיר ביחד עם AI, שורה אחרי שורה',
@@ -83,7 +90,7 @@ async function renderImages(seeds: Seed[]) {
     const letter = [...s.name][0];
     await page.setViewportSize({ width: 256, height: 256 });
     await page.setContent(
-      `<body style="margin:0"><div style="width:256px;height:256px;background:${s.color};display:flex;align-items:center;justify-content:center;font:800 130px system-ui,sans-serif;color:#2A1712">${letter}</div></body>`,
+      `<body style="margin:0">${s.iconHtml ?? `<div style="width:256px;height:256px;background:${s.color};display:flex;align-items:center;justify-content:center;font:800 130px system-ui,sans-serif;color:#2A1712">${letter}</div>`}</body>`,
     );
     out.set(`${s.key}/icon`, await page.screenshot());
     for (let i = 0; i < (s.screenshots ?? 0); i++) {

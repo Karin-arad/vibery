@@ -37,6 +37,16 @@ test.describe('oven hero', () => {
     expect(ovenWidth).toBeLessThanOrEqual(560);
     expect(Math.abs(frame.x + frame.width / 2 - 720)).toBeLessThan(2);
   });
+
+  test('the tunnel cards draw the apps\' real icons, and the caption is translated', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/he');
+    const hero = page.locator('[data-hero-mode]');
+    await page.locator('[data-hero-ready]').waitFor({ timeout: 30_000 });
+    // Each loaded icon is drawn onto its card (the fixtures upload icons to local storage, cross-origin).
+    await expect.poll(async () => Number(await hero.getAttribute('data-hero-icons')), { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect(hero.locator('.oven-hero__caption')).toHaveText('אפליקציות טריות, שנאפו על ידי אנשים כמוך');
+  });
 });
 
 test.describe('oven hero with reduced motion', () => {
