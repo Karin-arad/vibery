@@ -68,6 +68,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
             })}
           </p>
           <p className="max-w-[38ch] text-lead text-cocoa">{t('lead')}</p>
+          <p className="max-w-[38ch] text-lead text-cocoa">{t('leadSeekers')}</p>
           <SearchField
             action={`/${locale}/apps`}
             label={tNav('search')}
