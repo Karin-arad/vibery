@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getDirection, type Locale } from '@/i18n/routing';
 import { pageLocale } from '@/i18n/locale';
-import { getCategories } from '@/lib/catalog/categories';
-import { bakeHref, localizeCount } from '@/lib/catalog/format';
+import { categoryLabel, getCategories } from '@/lib/catalog/categories';
+import { bakeHref, isFresh, localizeCount, priceLabel } from '@/lib/catalog/format';
 import { searchApps } from '@/lib/catalog/search';
 import { localeAlternates } from '@/lib/seo';
 import { CtaBand } from '@/components/CtaBand';
@@ -23,11 +23,12 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
   const { locale: raw } = await params;
   const locale = pageLocale(raw);
   setRequestLocale(locale);
-  const [t, tBrand, tNav, tCard, categories, fresh, popular] = await Promise.all([
+  const [t, tBrand, tNav, tCard, tPrice, categories, fresh, popular] = await Promise.all([
     getTranslations('Home'),
     getTranslations('Brand'),
     getTranslations('Nav'),
     getTranslations('Card'),
+    getTranslations('Price'),
     getCategories(locale),
     searchApps({ sort: 'new', locale }),
     searchApps({ sort: 'popular', locale }),
@@ -57,18 +58,32 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
     </section>
   );
 
-  // Real apps for the hero's tunnel cards (up to 12 distinct): fresh first, then popular. The bottom
-  // line is the usage count when there is one; there are no ratings yet, so none is shown.
+  // Real apps for the hero's tunnel cards (up to 12 distinct): fresh first, then popular, drawn as
+  // the shelf's card with the same lines AppCard shows. There are no ratings yet, so none is shown.
   const heroApps = [...fresh.items, ...popular.items].map((a) => ({
     name: a.name,
     iconUrl: a.iconUrl,
     tagline: a.tagline,
-    usage: a.usage ? tCard('uses', { count: localizeCount(a.usage, locale) }) : null,
+    fresh: isFresh(a.createdAt),
+    meta: [
+      ...(a.usage ? [tCard('uses', { count: localizeCount(a.usage, locale) })] : []),
+      ...(categoryLabel(categories, a.category) ? [categoryLabel(categories, a.category)] : []),
+      priceLabel(a.priceType, a.priceText, tPrice),
+    ],
+    bakedBy: tCard('bakedBy', { name: a.builderName }),
+    dir: a.contentLang === 'he' ? ('rtl' as const) : ('ltr' as const),
   }));
 
   return (
     <main className="flex flex-col pb-20">
-      <OvenHero apps={heroApps} skipLabel={t('skipToShelf')} caption={t('tunnelCaption')} dir={getDirection(locale)} shelfId="shelf">
+      <OvenHero
+        apps={heroApps}
+        skipLabel={t('skipToShelf')}
+        caption={t('tunnelCaption')}
+        freshLabel={tCard('fresh')}
+        dir={getDirection(locale)}
+        shelfId="shelf"
+      >
         <h1 className="text-display">{tBrand('name')}</h1>
         <p className="font-heading text-[clamp(1.25rem,2.4vw,1.875rem)] font-bold leading-[1.15] tracking-[-0.01em]">
           {tBrand.rich('taglineRich', {
@@ -79,40 +94,45 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
         </p>
       </OvenHero>
 
-      {/* The rest of the intro: after the hero's first screen, rising in with the shelf. */}
-      <div className="oven-hero-intro shell flex flex-col items-center gap-5 pt-12 text-center md:pt-16">
-        <p className="max-w-[44ch] text-lead text-cocoa">{t('lead')}</p>
-        <p className="max-w-[44ch] text-lead text-cocoa">{t('leadSeekers')}</p>
-        <SearchField
-          action={`/${locale}/apps`}
-          label={tNav('search')}
-          placeholder={t('searchPlaceholder')}
-          size="lg"
-          className="mt-1 w-full max-w-[560px] text-start"
-        />
-      </div>
+      {/* The landing: the flight ends on the first shelf, which rises over the stage as the tunnel
+          nears its exit (globals.css); then the intro, the categories and the rest follow. */}
+      <div className="oven-hero-landing flex flex-col">
+        <div id="shelf" tabIndex={-1} className="shell scroll-mt-[69px] pt-10 outline-none md:pt-12">
+          {shelf('fresh', t('fresh'), { href: `/${locale}/apps?sort=new`, label: t('seeAllNew') }, fresh.items, true)}
+        </div>
 
-      <div id="shelf" tabIndex={-1} className="shell flex scroll-mt-[69px] flex-col gap-xxl pt-10 outline-none">
-      {shelf('fresh', t('fresh'), { href: `/${locale}/apps?sort=new`, label: t('seeAllNew') }, fresh.items, true)}
+        <div className="shell flex flex-col items-center gap-5 pt-16 text-center">
+          <p className="max-w-[44ch] text-lead text-cocoa">{t('lead')}</p>
+          <p className="max-w-[44ch] text-lead text-cocoa">{t('leadSeekers')}</p>
+          <SearchField
+            action={`/${locale}/apps`}
+            label={tNav('search')}
+            placeholder={t('searchPlaceholder')}
+            size="lg"
+            className="mt-1 w-full max-w-[560px] text-start"
+          />
+        </div>
 
-      <section aria-labelledby="categories" className="flex flex-col gap-5">
-        <h2 id="categories" className={sectionTitle}>
-          {t('categories')}
-        </h2>
-        <ul className="flex flex-wrap gap-2.5">
-          {categories.map((c) => (
-            <li key={c.slug}>
-              <a href={`/${locale}/apps?category=${c.slug}`} className={chipIdle}>
-                {c.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <div className="shell flex flex-col gap-xxl pt-xxl">
+          <section aria-labelledby="categories" className="flex flex-col gap-5">
+            <h2 id="categories" className={sectionTitle}>
+              {t('categories')}
+            </h2>
+            <ul className="flex flex-wrap gap-2.5">
+              {categories.map((c) => (
+                <li key={c.slug}>
+                  <a href={`/${locale}/apps?category=${c.slug}`} className={chipIdle}>
+                    {c.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-      {shelf('popular', t('popular'), { href: `/${locale}/apps?sort=popular`, label: t('seeAllPopular') }, popular.items)}
+          {shelf('popular', t('popular'), { href: `/${locale}/apps?sort=popular`, label: t('seeAllPopular') }, popular.items)}
 
-      <CtaBand title={t('ctaTitle')} body={t('ctaBody')} href={bakeHref(locale)} label={tNav('bake')} />
+          <CtaBand title={t('ctaTitle')} body={t('ctaBody')} href={bakeHref(locale)} label={tNav('bake')} />
+        </div>
       </div>
     </main>
   );

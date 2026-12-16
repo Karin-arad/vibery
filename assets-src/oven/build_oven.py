@@ -15,8 +15,9 @@ Outputs
     assets-src/oven/oven.blend              editable source scene
     assets-src/oven/build/oven-raw.glb      uncompressed export (git-ignored)
     public/hero/oven.glb                    meshopt-compressed runtime asset (via gltf-transform)
-    public/hero/oven-poster[@2x].webp       open door, fire (the fallback still)
-    public/hero/oven-closed[@2x].webp       closed door (shown until the visitor scrolls)
+    assets-src/oven/renders/oven-poster@2x.webp   open door, fire (the fallback still), master
+    assets-src/oven/renders/oven-closed@2x.webp   closed door (shown until the visitor scrolls), master
+        then `node assets-src/oven/posters.mjs` writes public/hero/oven-{poster,closed}-{720..2160}.{avif,webp}
     public/hero/oven-floor-{closed,open}.webp   the floor under the oven: a soft latte ellipse, the
                                             baked contact shadow and (open) the warm light spill
     src/components/hero/oven.generated.ts   poster frame, oven box, cavity and flame layout
@@ -47,6 +48,7 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 BUILD = os.path.join(HERE, "build")
+RENDERS = os.path.join(HERE, "renders")
 PUBLIC = os.path.join(ROOT, "public", "hero")
 GENERATED = os.path.join(ROOT, "src", "components", "hero", "oven.generated.ts")
 RENDER = "--no-render" not in sys.argv
@@ -644,6 +646,7 @@ decal.visible_shadow = False
 
 os.makedirs(BUILD, exist_ok=True)
 os.makedirs(PUBLIC, exist_ok=True)
+os.makedirs(RENDERS, exist_ok=True)
 FLOOR_FILES = {k: os.path.join(PUBLIC, f"oven-floor-{k}.webp") for k in ("closed", "open")}
 
 r = scene.render
@@ -777,7 +780,7 @@ if RENDER:
     def shoot(name, open_):
         set_door(open_)
         decal_me.materials[0] = FLOOR_MATS["open" if open_ else "closed"]
-        path2x = os.path.join(PUBLIC, f"{name}@2x.webp")
+        path2x = os.path.join(RENDERS, f"{name}@2x.webp")
         r.filepath = path2x
         bpy.ops.render.render(write_still=True)
         img = bpy.data.images.load(path2x)
@@ -787,7 +790,7 @@ if RENDER:
         img.save(quality=POSTER_QUALITY)
         w, h = img.size
         img.scale(w // 2, h // 2)
-        img.filepath_raw = os.path.join(PUBLIC, f"{name}.webp")
+        img.filepath_raw = os.path.join(RENDERS, f"{name}.webp")
         img.file_format = "WEBP"
         img.save(quality=POSTER_QUALITY)
         print("poster", name, os.path.getsize(path2x), os.path.getsize(img.filepath_raw))

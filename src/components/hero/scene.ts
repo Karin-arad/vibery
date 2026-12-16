@@ -46,7 +46,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OVEN } from './oven.generated';
-import { CARD, cardLayout, clamp, easeInOut, heroPhases, iconLetter, lerp, ovenFrame, seg, smooth, tunnelSlots, type HeroApp, type Rect } from './timeline';
+import { CARD, cardLayout, clamp, easeInOut, heroPhases, iconLetter, lerp, ovenFrame, sceneQuality, seg, smooth, tunnelSlots, type CardFont, type HeroApp, type Rect } from './timeline';
 
 const C = {
   chocolate: '#2A1712',
@@ -66,28 +66,32 @@ const BACK_Z = OVEN.cavity.back;
 const OVEN_CENTRE = OVEN.oven.y + OVEN.oven.h / 2; // the oven's centre in the poster frame (0..1, top down)
 
 // The tunnel, copied from the spike at the oven's 0.4 scale: an open cylinder walled with flowing
-// fire, white app cards spiralling round its axis on the golden angle, a cream exit disc at the end.
+// fire in the oven's own colours, shelf cards spiralling round its axis on the golden angle, a
+// glowing exit disc at the end. Its mouth is inside the cavity, just behind the open door, so the
+// cavity's lining dissolves into its fire walls as the camera flies in.
 const S = 0.4;
 const T = {
   radius: 1.5 * S,
   length: 34 * S,
-  start: BACK_Z, // the tunnel's mouth is the cavity's back wall
+  start: OVEN.cavity.front - 0.04,
   cardW: 0.8 * S,
-  cardH: 0.5 * S,
+  cardH: (0.8 * S * CARD.h) / CARD.w,
   first: 1.5 * S, // first card, behind the mouth
   step: 1.25 * S, // card spacing down the axis
   ring: 0.72, // cards sit at 72% of the radius
 };
 const TUNNEL_END = T.start - T.length;
-const FLIGHT_END = TUNNEL_END + 3 * S; // the camera stops short of the exit disc, as in the spike
-const TUNNEL_DARK = '#1A0E0B';
+const FLIGHT_END = TUNNEL_END + 5 * S; // the camera stops short of the exit disc, as in the spike
+const TUNNEL_DARK = '#2A1712'; // chocolate: the gaps between the flames, and the far dark
 
 export type OvenSceneOptions = {
   canvas: HTMLCanvasElement;
   /** Up to 12 distinct real apps for the tunnel's cards (tunnelApps). */
   apps: HeroApp[];
-  /** Card layout: right to left in Hebrew. */
+  /** Card layout for apps without their own direction: right to left in Hebrew. */
   dir?: 'ltr' | 'rtl';
+  /** The Fresh badge's label ("טרי"). */
+  freshLabel?: string;
   /** Called once the first frame matching the poster is on the canvas. */
   onReady: () => void;
   /** WebGL context lost or failed to start: the component falls back to the poster. */
@@ -179,31 +183,40 @@ function floorMaterial(closed: Texture, open: Texture) {
 }
 
 /**
- * The tunnel wall (the spike's): flowing fbm fire on the inside of the cylinder, chocolate through
- * plum and pink to lemon, mirrored round the circumference and streaming down the length. Phones
- * get fewer octaves.
+ * The tunnel wall (the spike's): flowing fbm fire on the inside of the cylinder, mirrored round the
+ * circumference and streaming down the length, in the oven's own fire: chocolate in the gaps, then
+ * ember orange, the flames' pink, blush and lemon highlights, with plum only as a thin accent at
+ * the flame edges. `uReveal` fades it in as the cavity dissolves; `uExit` warms it near the exit.
+ * Phones get fewer octaves.
  */
 function wallMaterial(octaves: number) {
   return new ShaderMaterial({
     side: BackSide,
     toneMapped: false,
-    uniforms: { uTime: { value: 0 }, uExit: { value: 0 } },
+    transparent: true,
+    uniforms: { uTime: { value: 0 }, uExit: { value: 0 }, uReveal: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uExit; varying vec2 vUv;
+      uniform float uTime, uExit, uReveal; varying vec2 vUv;
       ${noise(octaves)}
       void main(){
         vec2 p = vec2(abs(vUv.x - 0.5) * 16.0, vUv.y * 40.0 + uTime * 3.0);
         float f = fbm(p + fbm(p * 0.7));
-        vec3 choc = vec3(0.10, 0.05, 0.04), plum = vec3(0.427, 0.247, 0.769), pink = vec3(0.976, 0.62, 0.78), lemon = vec3(0.96, 0.9, 0.39);
-        vec3 c = mix(choc, plum, smoothstep(0.35, 0.55, f));
-        c = mix(c, pink, smoothstep(0.55, 0.7, f));
-        c = mix(c, lemon, smoothstep(0.72, 0.85, f));
-        c = mix(c, vec3(0.98, 0.961, 0.925), uExit * 0.5); // meringue
+        vec3 choc = vec3(0.165, 0.09, 0.071), plum = vec3(0.427, 0.247, 0.769);
+        vec3 emberDeep = vec3(0.62, 0.18, 0.07), ember = vec3(0.96, 0.45, 0.13);
+        vec3 pink = vec3(0.976, 0.53, 0.66), blush = vec3(0.976, 0.843, 0.875), lemon = vec3(0.96, 0.902, 0.388);
+        vec3 c = mix(choc, emberDeep, smoothstep(0.33, 0.43, f));
+        // A thin plum seam where the dark turns to flame.
+        c = mix(c, plum, 0.3 * smoothstep(0.37, 0.41, f) * (1.0 - smoothstep(0.41, 0.45, f)));
+        c = mix(c, ember, smoothstep(0.43, 0.52, f));
+        c = mix(c, pink, smoothstep(0.54, 0.6, f));
+        c = mix(c, blush, smoothstep(0.6, 0.66, f));
+        c = mix(c, lemon, smoothstep(0.64, 0.74, f));
+        c = mix(c, mix(ember, lemon, f), uExit * 0.25);
         // Written as display colours, like the flames (and the spike): no tone map, no conversion.
-        gl_FragColor = vec4(c, 1.0);
+        gl_FragColor = vec4(c, uReveal);
       }`,
   });
 }
@@ -211,10 +224,11 @@ function wallMaterial(octaves: number) {
 // ------------------------------------------------------------------ helpers
 
 /**
- * One app card on a canvas (the spike's cardTex), with the app's real icon, name, tagline and usage
- * line. It is drawn at once with the letter tile and drawn again when the icon has loaded.
+ * One shelf card on a canvas, as AppCard draws it: white, latte hairline, 16 px corners, the app's
+ * real icon, name, the lemon Fresh badge where it applies, tagline, meta row and "Baked by". It is
+ * drawn at once with the letter tile and drawn again when the icon has loaded.
  */
-function appCard(app: HeroApp, dir: 'ltr' | 'rtl', fonts: { text: string; heading: string }, onIcon: () => void) {
+function appCard(app: HeroApp, dir: 'ltr' | 'rtl', fonts: { text: string; heading: string }, freshLabel: string, onIcon: () => void) {
   const canvas = document.createElement('canvas');
   canvas.width = CARD.w;
   canvas.height = CARD.h;
@@ -222,20 +236,29 @@ function appCard(app: HeroApp, dir: 'ltr' | 'rtl', fonts: { text: string; headin
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 4;
-  const nameFont = `600 40px ${fonts.heading}`;
-  const taglineFont = `400 26px ${fonts.text}`;
-  const usageFont = `600 26px ${fonts.text}`;
-  const measure = (font: string) => (s: string) => ((g.font = font), g.measureText(s).width);
-  const layout = cardLayout(app, dir, measure(nameFont), measure(taglineFont));
+  const font: Record<CardFont, string> = {
+    name: `600 38px ${fonts.heading}`,
+    badge: `600 22px ${fonts.text}`,
+    tagline: `400 26px ${fonts.text}`,
+    meta: `400 23px ${fonts.text}`,
+    baked: `400 23px ${fonts.text}`,
+  };
+  const measure = (f: CardFont, s: string) => ((g.font = font[f]), g.measureText(s).width);
+  const layout = cardLayout(app, dir, measure, freshLabel);
   let image: HTMLImageElement | null = null;
 
   const draw = () => {
     g.clearRect(0, 0, CARD.w, CARD.h);
     g.direction = dir;
     g.textBaseline = 'alphabetic';
+    const b = CARD.border;
+    g.fillStyle = C.latte;
+    g.beginPath();
+    g.roundRect(0, 0, CARD.w, CARD.h, CARD.radius);
+    g.fill();
     g.fillStyle = C.sugar;
     g.beginPath();
-    g.roundRect(CARD.inset, CARD.inset, CARD.w - CARD.inset * 2, CARD.h - CARD.inset * 2, CARD.radius);
+    g.roundRect(b, b, CARD.w - b * 2, CARD.h - b * 2, CARD.radius - b);
     g.fill();
     const { x, y, size, radius } = layout.icon;
     g.save();
@@ -270,15 +293,35 @@ function appCard(app: HeroApp, dir: 'ltr' | 'rtl', fonts: { text: string; headin
     g.stroke();
     g.textAlign = layout.align;
     g.fillStyle = C.chocolate;
-    g.font = nameFont;
+    g.font = font.name;
     g.fillText(layout.name.text, layout.name.x, layout.name.y);
-    g.fillStyle = C.cocoa;
-    g.font = taglineFont;
-    for (const l of layout.tagline) g.fillText(l.text, l.x, l.y);
-    if (layout.usage) {
+    if (layout.badge) {
+      const bd = layout.badge;
+      g.fillStyle = C.lemon;
+      g.beginPath();
+      g.roundRect(bd.x, bd.y, bd.w, bd.h, bd.h / 2);
+      g.fill();
       g.fillStyle = C.chocolate;
-      g.font = usageFont;
-      g.fillText(layout.usage.text, layout.usage.x, layout.usage.y);
+      g.font = font.badge;
+      g.textAlign = 'center';
+      g.fillText(bd.text, bd.x + bd.w / 2, bd.y + bd.h / 2 + 8);
+      g.textAlign = layout.align;
+    }
+    g.fillStyle = C.cocoa;
+    g.font = font.tagline;
+    for (const l of layout.tagline) g.fillText(l.text, l.x, l.y);
+    g.font = font.meta;
+    layout.meta.forEach((m, i) => {
+      // The price (last) is in chocolate and semibold, as on the shelf.
+      const last = i === layout.meta.length - 1 && layout.meta.length > 1;
+      g.fillStyle = last ? C.chocolate : C.cocoa;
+      g.font = last ? `600 23px ${fonts.text}` : font.meta;
+      g.fillText(m.text, m.x, m.y);
+    });
+    if (layout.baked) {
+      g.fillStyle = C.cocoa;
+      g.font = font.baked;
+      g.fillText(layout.baked.text, layout.baked.x, layout.baked.y);
     }
     tex.needsUpdate = true;
   };
@@ -306,23 +349,23 @@ function appCard(app: HeroApp, dir: 'ltr' | 'rtl', fonts: { text: string; headin
   };
 }
 
-/** The glowing cream exit disc: white through meringue to a fading macaron rim. */
+/** The glowing exit disc: white-hot through meringue and lemon to a fading ember rim. */
 function exitTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d')!;
   const gr = g.createRadialGradient(128, 128, 10, 128, 128, 128);
   gr.addColorStop(0, C.sugar);
-  gr.addColorStop(0.55, C.meringue);
-  gr.addColorStop(0.8, 'rgba(249,215,223,.7)');
-  gr.addColorStop(1, 'rgba(249,215,223,0)');
+  gr.addColorStop(0.45, C.meringue);
+  gr.addColorStop(0.7, 'rgba(245,230,99,.85)');
+  gr.addColorStop(0.88, 'rgba(245,115,33,.45)');
+  gr.addColorStop(1, 'rgba(245,115,33,0)');
   g.fillStyle = gr;
   g.fillRect(0, 0, 256, 256);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
-
 /** A small deterministic random for the cards' spin, so every visit (and screenshot) is the same. */
 const rand = (i: number) => {
   const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -368,7 +411,8 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     opts.onFail();
     return { update() {}, setActive() {}, dispose() {} };
   }
-  const maxDpr = opts.coarsePointer ? 1.5 : 2;
+  const quality = sceneQuality(!!opts.coarsePointer);
+  const maxDpr = quality.maxDpr;
   let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = SRGBColorSpace;
@@ -457,6 +501,15 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     if (o instanceof Mesh && ['EnamelInner', 'Rack'].includes((o.material as Material).name)) inside.push(o);
   });
   for (const o of inside) interior.attach(o);
+  // The lining fades as the camera enters, so the cavity dissolves into the tunnel's fire walls.
+  const liningMats: MeshStandardMaterial[] = [];
+  for (const o of inside) {
+    const mesh = o as Mesh;
+    const m = (mesh.material as MeshStandardMaterial).clone();
+    m.transparent = true;
+    mesh.material = m;
+    liningMats.push(m);
+  }
   const interiorFill = new HemisphereLight(C.macaron, C.chocolate, 0);
   interior.add(interiorFill);
   const emberIn = new PointLight(C.ember, 0, 1.6, 1.5);
@@ -506,13 +559,13 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   tunnel.visible = false;
   tunnel.position.set(0, CAVITY_Y, T.start);
   scene.add(tunnel);
-  const wallMat = wallMaterial(opts.coarsePointer ? 3 : 5);
+  const wallMat = wallMaterial(quality.octaves);
   const tube = new Mesh(new CylinderGeometry(T.radius, T.radius, T.length, 48, 1, true), wallMat);
   tube.rotation.x = Math.PI / 2;
   tube.position.z = -T.length / 2;
   tunnel.add(tube);
 
-  const cardTextures = opts.apps.map((a) => appCard(a, dir, fonts, () => opts.onIcon?.()));
+  const cardTextures = opts.apps.map((a) => appCard(a, a.dir ?? dir, fonts, opts.freshLabel ?? 'Fresh', () => opts.onIcon?.()));
   const cardMats = cardTextures.map(
     (c) => new MeshBasicMaterial({ map: c.tex, transparent: true, side: DoubleSide, toneMapped: false, depthWrite: false }),
   );
@@ -551,14 +604,14 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
   const posterFov = posterCam.fov;
   const posterAspect = posterCam.aspect;
   camera.aspect = posterAspect;
-  // Dive path: down over the open door and its handle, between the two racks, to the back wall.
+  // Dive path: down over the open door and its handle, between the two racks, into the fire.
   const doorEnd = OVEN.cavity.front + 0.66 * Math.sin(OVEN.doorOpen);
   const dive = [
     camStart.clone(),
     new Vector3(0, 0.72, doorEnd + 0.9),
     new Vector3(0, 0.4, doorEnd - 0.1),
     new Vector3(0, CAVITY_Y - 0.02, 0.2),
-    new Vector3(0, CAVITY_Y, T.start),
+    new Vector3(0, CAVITY_Y, BACK_Z),
   ];
   const catmull = (pts: Vector3[], t: number, out: Vector3) => {
     const n = pts.length - 1;
@@ -630,12 +683,12 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     // The flight: eases off the dive, then streams down the tunnel at the spike's pace.
     const fly = ph.tunnel;
     const travel = smooth(fly) * 0.35 + fly * 0.65;
-    if (p < 0.45) {
+    if (p < 0.42) {
       catmull(dive, d, camera.position);
       camera.quaternion.slerpQuaternions(qStart, qForward, easeInOut(seg(d, 0.05, 0.8)));
       camera.near = 0.01;
     } else {
-      camera.position.set(0, CAVITY_Y, lerp(T.start, FLIGHT_END, travel));
+      camera.position.set(0, CAVITY_Y, lerp(BACK_Z, FLIGHT_END, travel));
       camera.near = 0.03;
       // The spike's roll: a slow sway plus a steady turn as the camera flies on.
       roll.setFromAxisAngle(zAxis, Math.sin(time * 0.5) * 0.04 * smooth(seg(fly, 0, 0.1)) + fly * 0.6);
@@ -648,14 +701,18 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     camera.setViewOffset(r.w, r.h, -r.x, -r.y, stage.w, stage.h);
     camera.updateProjectionMatrix();
 
-    // What is visible: the oven until we pass its back wall, the tunnel once we are inside.
-    // The gallery is wider than the oven, so it only shows once the oven front fills the view.
+    // What is visible: the oven until we pass its back wall, the tunnel once the oven front fills
+    // the view (the tunnel is wider than the oven). Inside the cavity the lining and back wall
+    // dissolve while the tunnel's fire walls come up round the camera: it flies into the flames.
     tunnel.visible = d > 0.5;
-    oven.visible = interior.visible = camera.position.z > BACK_Z - 0.3;
+    oven.visible = camera.position.z > BACK_Z - 0.3;
+    const lining = 1 - ph.reveal;
+    for (const m of liningMats) m.opacity = lining;
+    interior.visible = oven.visible && lining > 0.001;
     floor.visible = oven.visible && floorMat.uniforms.uFade.value > 0.001;
-    const backFade = smooth(seg(d, 0.52, 0.8));
-    backMat.opacity = 1 - backFade;
-    back.visible = backFade < 0.999;
+    backMat.opacity = lining;
+    back.visible = lining > 0.001;
+    wallMat.uniforms.uReveal.value = ph.reveal;
     wallMat.uniforms.uExit.value = ph.exit;
     wallMat.uniforms.uTime.value = time;
     if (tunnel.visible) {
@@ -664,7 +721,8 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     // Inside, the dark of the tunnel: far cards sink into it, and nothing of the page shows through.
     const deep = tunnel.visible && !oven.visible;
     scene.fog = deep ? tunnelFog : null;
-    renderer.setClearColor(TUNNEL_DARK, deep ? 1 : 0);
+    // While the cavity dissolves, the chocolate dark comes up behind the fire walls (never the page).
+    renderer.setClearColor(TUNNEL_DARK, tunnel.visible ? Math.max(ph.reveal, deep ? 1 : 0) : 0);
 
     renderer.clear();
     if (interior.visible) renderer.render(interior, camera as Camera);
@@ -699,7 +757,7 @@ export async function createOvenScene(opts: OvenSceneOptions): Promise<OvenScene
     const animating =
       shown !== target ||
       (heroPhases(shown).flame > 0.001 && camera.position.z > BACK_Z - 0.3) ||
-      (tunnel.visible && heroPhases(shown).exit < 1);
+      tunnel.visible; // the fire keeps flowing while the tunnel is on screen (paused offscreen)
     if (animating) raf = requestAnimationFrame(loop);
   }
 

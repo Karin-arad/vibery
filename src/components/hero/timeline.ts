@@ -2,10 +2,12 @@
  * Pure maths for the oven hero, shared by the React component and the Three.js scene (and unit
  * tested). Progress `p` runs 0..1 over the hero's scroll range (the sticky 250vh section).
  *
- *   0.00-0.25  the heading scrolls away, the door opens, the fire rises
- *   0.25-0.45  camera dives through the open door into the cavity
- *   0.45-0.74  flight down the fire tunnel past spiralling app cards (the spike's tunnel)
- *   0.64-0.74  exit fades to the meringue ground, then the shelf rises over it
+ *   0.00-0.24  the heading scrolls away, the door opens, the fire rises
+ *   0.24-0.42  camera dives through the open door into the cavity; inside, the cavity's lining
+ *              dissolves into the tunnel's fire walls, so the camera flies into the oven's flames
+ *   0.40-1.00  flight down the fire tunnel past spiralling shelf cards (the spike's tunnel)
+ *   0.82-1.00  the exit glows up ahead while the first shelf rises over the stage (CSS) and lands
+ *              where the stage lets go, so the last frame of the flight is the first of the shelf
  */
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -25,8 +27,10 @@ export type HeroPhases = {
   dive: number;
   /** Camera travel along the tunnel. */
   tunnel: number;
-  /** Fade to the meringue ground. */
+  /** The exit glowing up ahead (the walls stay fire: the shelf rises over them). */
   exit: number;
+  /** Inside the cavity: its lining and back wall dissolve into the tunnel's fire walls. */
+  reveal: number;
   /** Opacity of the HTML heading over the scene. */
   text: number;
   /** Opacity of the tunnel caption ("Fresh apps, baked by people like you"). */
@@ -37,15 +41,16 @@ export type HeroPhases = {
 
 export function heroPhases(p: number): HeroPhases {
   return {
-    door: easeInOut(seg(p, 0.015, 0.22)),
-    flame: smooth(seg(p, 0.06, 0.25)),
-    dive: easeInOut(seg(p, 0.25, 0.45)),
-    tunnel: seg(p, 0.45, 0.74),
-    exit: smooth(seg(p, 0.64, 0.74)),
+    door: easeInOut(seg(p, 0.015, 0.2)),
+    flame: smooth(seg(p, 0.05, 0.22)),
+    dive: easeInOut(seg(p, 0.24, 0.42)),
+    tunnel: seg(p, 0.4, 1),
+    exit: smooth(seg(p, 0.82, 1)),
+    reveal: smooth(seg(p, 0.32, 0.4)),
     text: 1 - smooth(seg(p, 0.01, 0.1)),
-    // In early in the flight, out before the meringue fade would wash it out.
-    caption: smooth(seg(p, 0.47, 0.52)) * (1 - smooth(seg(p, 0.61, 0.66))),
-    frame: easeInOut(seg(p, 0.24, 0.44)),
+    // In early in the flight, out well before the shelf starts rising over the stage (~0.65).
+    caption: smooth(seg(p, 0.44, 0.48)) * (1 - smooth(seg(p, 0.56, 0.6))),
+    frame: easeInOut(seg(p, 0.23, 0.41)),
   };
 }
 
@@ -80,10 +85,20 @@ export function ovenFrame(slot: Rect, stage: { w: number; h: number }, scrolled:
 }
 
 /**
- * An app for the tunnel's cards. `usage` is the already localised bottom line ("10+ uses"), or null
- * when the app has too few opens to show one. There are no ratings yet, so none is ever shown.
+ * An app for the tunnel's cards, drawn as the shelf's own card. `meta` is the already localised
+ * meta row (usage when there is one, category, price), `bakedBy` the "Baked by ..." line and
+ * `fresh` whether it carries the lemon Fresh badge. There are no ratings yet, so none is shown.
  */
-export type HeroApp = { name: string; iconUrl: string | null; tagline: string; usage: string | null };
+export type HeroApp = {
+  name: string;
+  iconUrl: string | null;
+  tagline: string;
+  fresh?: boolean;
+  meta?: string[];
+  bakedBy?: string;
+  /** The listing's own language: the card is laid out in its direction, as on the shelf. */
+  dir?: 'ltr' | 'rtl';
+};
 
 export const MAX_TUNNEL_APPS = 12;
 export const TUNNEL_SLOTS = 24;
@@ -111,16 +126,24 @@ export function tunnelSlots(count: number, slots = TUNNEL_SLOTS): number[] {
   return Array.from({ length: slots }, (_, i) => i % count);
 }
 
-/** A card's canvas (the spike's cardTex): 512 x 320 px, white with 36 px corners. */
-export const CARD = { w: 512, h: 320, inset: 8, radius: 36, pad: 36, icon: 96, iconRadius: 22, textGap: 24, textWidth: 430 };
+/**
+ * A tunnel card's canvas: the shelf card (AppCard) at 1.8x, 512 x 360 px: white, a 2 px latte
+ * hairline, 29 px corners (16 css px), the 100 px icon top-start with the name and the lemon Fresh
+ * badge beside it, the tagline in two lines, the meta row and "Baked by" at the foot.
+ */
+export const CARD = { w: 512, h: 360, radius: 29, border: 2, pad: 32, icon: 100, iconRadius: 22, textGap: 20, textWidth: 448 };
 
+export type CardFont = 'name' | 'badge' | 'tagline' | 'meta' | 'baked';
 export type CardText = { text: string; x: number; y: number };
 export type CardLayout = {
   align: 'left' | 'right';
   icon: { x: number; y: number; size: number; radius: number };
   name: CardText;
+  badge: { text: string; x: number; y: number; w: number; h: number } | null;
   tagline: CardText[];
-  usage: CardText | null;
+  /** The meta row's parts in reading order, the last (the price) in chocolate. */
+  meta: CardText[];
+  baked: CardText | null;
 };
 
 /** Cuts `text` to fit `max` px with an ellipsis. */
@@ -132,40 +155,55 @@ function fit(text: string, max: number, measure: (s: string) => number) {
 }
 
 /**
- * Where a card's parts go, as in the spike: the icon square top-left, the name beside it, the
- * tagline wrapped below (two lines at most), and the usage line at the foot. Right to left mirrors
- * it: icon top-right, text aligned right. `measure*` give text widths in the fonts drawn with.
+ * Where a card's parts go, as AppCard lays them out: the icon at the start, the name beside it with
+ * the Fresh badge under the name, the tagline wrapped below (two lines at most), the meta row and
+ * the "Baked by" line at the foot. Right to left mirrors it. `measure` gives text widths in the
+ * font drawn for each part. x is the text's start edge (left in LTR, right in RTL).
  */
 export function cardLayout(
   app: HeroApp,
   dir: 'ltr' | 'rtl',
-  measureName: (s: string) => number,
-  measureTagline: (s: string) => number,
+  measure: (font: CardFont, s: string) => number,
+  freshLabel = 'Fresh',
 ): CardLayout {
   const { w, pad, icon, textGap, textWidth } = CARD;
   const rtl = dir === 'rtl';
-  const start = rtl ? w - pad : pad; // text edge for the tagline and usage line
-  const nameEdge = rtl ? w - pad - icon - textGap : pad + icon + textGap;
-  const nameMax = w - pad * 2 - icon - textGap;
+  const at = (x: number) => (rtl ? w - x : x); // a distance from the start edge -> canvas x
+  const nameStart = pad + icon + textGap;
+  const nameMax = w - pad - nameStart;
   const lines: string[] = [];
   let line = '';
+  const mt = (s: string) => measure('tagline', s);
   for (const word of app.tagline.trim().split(/\s+/).filter(Boolean)) {
     const next = line ? `${line} ${word}` : word;
-    if (line && measureTagline(next) > textWidth) {
+    if (line && mt(next) > textWidth) {
       lines.push(line);
       line = word;
     } else line = next;
   }
   if (line) lines.push(line);
   const shown = lines.slice(0, 2);
-  if (lines.length > 2) shown[1] = fit(`${shown[1]} ${lines.slice(2).join(' ')}`, textWidth, measureTagline);
-  else if (shown.length) shown[shown.length - 1] = fit(shown[shown.length - 1], textWidth, measureTagline);
+  if (lines.length > 2) shown[1] = fit(`${shown[1]} ${lines.slice(2).join(' ')}`, textWidth, mt);
+  else if (shown.length) shown[shown.length - 1] = fit(shown[shown.length - 1], textWidth, mt);
+
+  const badgeW = Math.ceil(measure('badge', freshLabel)) + 24;
+  const meta: CardText[] = [];
+  let x = pad;
+  for (const part of app.meta ?? []) {
+    const pw = measure('meta', part);
+    if (x + pw > w - pad) break;
+    meta.push({ text: part, x: at(x), y: 284 });
+    x += pw + 20;
+  }
+  const name = fit(app.name.trim(), nameMax, (s) => measure('name', s));
   return {
     align: rtl ? 'right' : 'left',
     icon: { x: rtl ? w - pad - icon : pad, y: pad, size: icon, radius: CARD.iconRadius },
-    name: { text: fit(app.name.trim(), nameMax, measureName), x: nameEdge, y: 82 },
-    tagline: shown.map((text, i) => ({ text, x: start, y: 190 + i * 36 })),
-    usage: app.usage ? { text: app.usage, x: start, y: 284 } : null,
+    name: { text: name, x: at(nameStart), y: app.fresh ? pad + 40 : pad + 62 },
+    badge: app.fresh ? { text: freshLabel, x: rtl ? w - nameStart - badgeW : nameStart, y: pad + 56, w: badgeW, h: 34 } : null,
+    tagline: shown.map((text, i) => ({ text, x: at(pad), y: 196 + i * 36 })),
+    meta,
+    baked: app.bakedBy ? { text: fit(app.bakedBy, w - pad * 2, (s) => measure('baked', s)), x: at(pad), y: 326 } : null,
   };
 }
 
@@ -176,13 +214,26 @@ export type HeroModeEnv = {
   reducedMotion: boolean;
   saveData: boolean;
   webgl: boolean;
+  /** navigator.hardwareConcurrency (undefined where the browser hides it). */
   cores: number | undefined;
-  coarsePointer: boolean;
+  /** navigator.deviceMemory in GB (Chromium only; undefined elsewhere, e.g. Safari). */
+  memory: number | undefined;
 };
 
-/** 3D scene or the still poster (reduced motion, data saving, no WebGL, or a weak touch device). */
+/**
+ * 3D scene or the still poster. The poster is only for reduced motion, data saving, no WebGL, or a
+ * genuinely weak device: fewer than 4 cores, or under 4 GB of memory. Capable phones get the full
+ * scene (with fewer shader octaves and a lower pixel ratio, scene.ts). Unknown values count as
+ * capable, so Safari (which reports neither memory nor, sometimes, cores) gets the scene.
+ */
 export function decideHeroMode(env: HeroModeEnv): 'scene' | 'poster' {
   if (env.reducedMotion || env.saveData || !env.webgl) return 'poster';
-  if (env.coarsePointer && (env.cores ?? 0) <= 4) return 'poster';
+  if (env.cores !== undefined && env.cores < 4) return 'poster';
+  if (env.memory !== undefined && env.memory < 4) return 'poster';
   return 'scene';
+}
+
+/** Quality for the device: phones (coarse pointer) draw fewer fbm octaves at a lower pixel ratio. */
+export function sceneQuality(coarsePointer: boolean) {
+  return coarsePointer ? { octaves: 3, maxDpr: 1.25 } : { octaves: 5, maxDpr: 2 };
 }

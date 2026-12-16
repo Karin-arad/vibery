@@ -33,7 +33,8 @@ export async function SiteHeader() {
           href={`/${locale}`}
           aria-label={t('home')}
           lang="en"
-          className="wordmark font-display text-[24px] font-extrabold tracking-[-0.02em] text-chocolate no-underline hover:text-chocolate md:text-[26px]"
+          dir="ltr"
+          className="wordmark whitespace-nowrap font-display text-[24px] font-extrabold tracking-[-0.02em] text-chocolate no-underline hover:text-chocolate md:text-[26px]"
         >
           Viber<span className="wordmark__y">y</span>
         </a>

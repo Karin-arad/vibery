@@ -6,8 +6,16 @@ import { heroPhases, scrollProgress, tunnelApps, type HeroApp, type Rect } from 
 import { markHeroSceneFailed, useHeroMode } from './useHeroMode';
 import type { OvenScene } from './scene';
 
-const POSTER_OPEN = { src: '/hero/oven-poster.webp', srcSet: '/hero/oven-poster.webp 1x, /hero/oven-poster@2x.webp 2x' };
-const POSTER_CLOSED = { src: '/hero/oven-closed.webp', srcSet: '/hero/oven-closed.webp 1x, /hero/oven-closed@2x.webp 2x' };
+// The posters at phone and desktop widths, AVIF first (assets-src/oven/posters.mjs). `sizes`
+// follows .oven-hero__poster: the frame is the oven's width / 0.52, so up to ~177vw on a phone and
+// at most 1039px.
+const WIDTHS = [720, 1080, 1440, 2160];
+const srcSet = (name: string, ext: string) => WIDTHS.map((w) => `/hero/${name}-${w}.${ext} ${w}w`).join(', ');
+const poster = (name: string) => ({ src: `/hero/${name}-1080.webp`, avif: srcSet(name, 'avif'), webp: srcSet(name, 'webp') });
+const POSTER_OPEN = poster('oven-poster');
+const POSTER_CLOSED = poster('oven-closed');
+const SIZES = '(max-width: 586px) 177vw, 1039px';
+const REDUCED = '(prefers-reduced-motion: reduce)';
 
 const skipPill =
   'pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-pill border border-latte bg-sugar px-5 text-[15px] font-semibold text-chocolate no-underline hover:bg-plum-tint hover:text-chocolate';
@@ -24,7 +32,7 @@ const posterVars = {
  * The signature oven hero (DESIGN.md › Oven Hero). The first screen is the name and tagline
  * (server-rendered HTML passed as children) over a big centred oven; the rest of the intro follows
  * the hero on the page. The 3D scene is decorative (`aria-hidden`) and loads after first paint.
- * Without the scene (reduced motion, data saving, no WebGL, weak touch device) the same centred
+ * Without the scene (reduced motion, data saving, no WebGL, a weak device) the same centred
  * composition shows a still of the open oven, and the intro and shelf follow directly.
  */
 export function OvenHero({
@@ -32,6 +40,7 @@ export function OvenHero({
   apps,
   skipLabel,
   caption,
+  freshLabel,
   dir = 'ltr',
   shelfId,
 }: {
@@ -40,6 +49,8 @@ export function OvenHero({
   skipLabel: string;
   /** The line that fades in mid-tunnel. */
   caption: string;
+  /** The tunnel cards' Fresh badge ("טרי"). */
+  freshLabel: string;
   /** The page direction: the tunnel's cards are laid out right to left in Hebrew. */
   dir?: 'ltr' | 'rtl';
   shelfId: string;
@@ -51,7 +62,6 @@ export function OvenHero({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const posterRef = useRef<HTMLImageElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
-  const exitRef = useRef<HTMLDivElement>(null);
   const captionRef = useRef<HTMLParagraphElement>(null);
   const [ready, setReady] = useState(false);
   const [icons, setIcons] = useState(0);
@@ -88,7 +98,6 @@ export function OvenHero({
         text.style.opacity = String(ph.text);
         text.style.pointerEvents = ph.text < 0.05 ? 'none' : '';
       }
-      if (exitRef.current) exitRef.current.style.opacity = String(ph.exit);
       if (captionRef.current) captionRef.current.style.opacity = String(ph.caption);
       // The Cycles still stays on top until the visitor scrolls; then the live scene takes over.
       const showPoster = !isReady || m.progress < 0.004;
@@ -125,12 +134,12 @@ export function OvenHero({
       dir === 'rtl'
         ? { text: `${face('--font-rubik')}, sans-serif`, heading: `${face('--font-rubik')}, sans-serif` }
         : { text: `${face('--font-bricolage')}, ${face('--font-rubik')}, sans-serif`, heading: `${face('--font-bricolage')}, ${face('--font-rubik')}, sans-serif` };
-    const sample = cards.map((a) => `${a.name} ${a.tagline} ${a.usage ?? ''}`).join(' ');
+    const sample = cards.map((a) => `${a.name} ${a.tagline} ${(a.meta ?? []).join(' ')} ${a.bakedBy ?? ''}`).join(' ') + freshLabel;
     const fontsLoaded = () =>
       document.fonts.ready
         .then(() =>
           Promise.all(
-            [`400 26px ${fonts.text}`, `600 26px ${fonts.text}`, `600 40px ${fonts.heading}`, `800 52px ${fonts.heading}`].map((f) =>
+            [`400 26px ${fonts.text}`, `600 23px ${fonts.text}`, `600 38px ${fonts.heading}`, `800 52px ${fonts.heading}`].map((f) =>
               document.fonts.load(f, sample || 'A'),
             ),
           ),
@@ -147,6 +156,7 @@ export function OvenHero({
             apps: cards,
             dir,
             fonts,
+            freshLabel,
             onIcon: () => setIcons((n) => n + 1),
             coarsePointer: matchMedia('(pointer: coarse)').matches,
             onReady: () => {
@@ -188,7 +198,7 @@ export function OvenHero({
       if (text) text.style.opacity = text.style.pointerEvents = '';
       poster.style.opacity = '';
     };
-  }, [mode, cards, dir]);
+  }, [mode, cards, dir, freshLabel]);
 
   const skip = (e: MouseEvent<HTMLAnchorElement>) => {
     const target = document.getElementById(shelfId);
@@ -199,7 +209,9 @@ export function OvenHero({
     history.replaceState(null, '', `#${shelfId}`);
   };
 
-  const poster = mode === 'poster' ? POSTER_OPEN : POSTER_CLOSED;
+  // Weak devices (poster mode after hydration) swap to the open oven; everyone else keeps the
+  // closed still the HTML asked for, so the LCP image never changes under the visitor.
+  const still = mode === 'poster' ? POSTER_OPEN : POSTER_CLOSED;
 
   return (
     <section
@@ -218,11 +230,10 @@ export function OvenHero({
             {/* Decorative like the scene it captions (the layer is aria-hidden), but real translated text. */}
             <p
               ref={captionRef}
-              className="oven-hero__caption absolute inset-x-0 bottom-[15%] px-6 text-center font-heading text-[clamp(1.25rem,2.2vw,1.75rem)] font-bold leading-tight text-meringue opacity-0"
+              className="oven-hero__caption absolute inset-x-0 bottom-[12%] flex justify-center px-6 text-center font-heading text-[clamp(1.125rem,2.2vw,1.625rem)] font-bold leading-tight text-meringue opacity-0"
             >
-              {caption}
+              <span className="rounded-pill px-6 py-3">{caption}</span>
             </p>
-            <div ref={exitRef} className="absolute inset-0 bg-meringue opacity-0" />
           </div>
         </div>
       )}
@@ -235,18 +246,22 @@ export function OvenHero({
           </a>
         </div>
         <div className="oven-hero__slot relative min-h-0 flex-1" style={posterVars}>
+          {/* The LCP image: preloaded from the head at high priority, AVIF where supported. */}
+          <link rel="preload" as="image" type="image/avif" imageSrcSet={POSTER_CLOSED.avif} imageSizes={SIZES} fetchPriority="high" media="(prefers-reduced-motion: no-preference)" />
+          <link rel="preload" as="image" type="image/avif" imageSrcSet={POSTER_OPEN.avif} imageSizes={SIZES} fetchPriority="high" media={REDUCED} />
           <picture>
-            <source media="(prefers-reduced-motion: reduce)" type="image/webp" srcSet={POSTER_OPEN.srcSet} />
+            <source media={REDUCED} type="image/avif" srcSet={POSTER_OPEN.avif} sizes={SIZES} />
+            <source media={REDUCED} type="image/webp" srcSet={POSTER_OPEN.webp} sizes={SIZES} />
+            <source type="image/avif" srcSet={still.avif} sizes={SIZES} />
+            <source type="image/webp" srcSet={still.webp} sizes={SIZES} />
             {/* Decorative: the h1 and tagline above carry the meaning. */}
             <img
               ref={posterRef}
-              src={poster.src}
-              srcSet={poster.srcSet}
+              src={still.src}
               alt=""
               width={OVEN.poster.width}
               height={OVEN.poster.height}
               fetchPriority="high"
-              decoding="async"
               className="oven-hero__poster absolute transition-opacity duration-200"
             />
           </picture>

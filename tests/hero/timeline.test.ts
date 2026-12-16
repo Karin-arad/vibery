@@ -1,32 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { CARD, cardLayout, decideHeroMode, heroPhases, ovenFrame, scrollProgress, tunnelApps, tunnelSlots, type HeroApp } from '@/components/hero/timeline';
+import { CARD, cardLayout, decideHeroMode, heroPhases, ovenFrame, sceneQuality, scrollProgress, tunnelApps, tunnelSlots, type CardFont, type HeroApp } from '@/components/hero/timeline';
 
-const env = { reducedMotion: false, saveData: false, webgl: true, cores: 8, coarsePointer: false };
+const env = { reducedMotion: false, saveData: false, webgl: true, cores: 8, memory: 8 };
 
 describe('heroPhases', () => {
-  it('starts closed with the text showing and ends on the meringue exit', () => {
+  it('starts closed with the text showing and ends at the glowing exit', () => {
     const start = heroPhases(0);
-    expect(start).toMatchObject({ door: 0, flame: 0, dive: 0, tunnel: 0, exit: 0, text: 1, frame: 0, caption: 0 });
+    expect(start).toMatchObject({ door: 0, flame: 0, dive: 0, tunnel: 0, exit: 0, reveal: 0, text: 1, frame: 0, caption: 0 });
     const end = heroPhases(1);
-    expect(end).toMatchObject({ door: 1, flame: 1, dive: 1, tunnel: 1, exit: 1, text: 0, frame: 1, caption: 0 });
+    expect(end).toMatchObject({ door: 1, flame: 1, dive: 1, tunnel: 1, exit: 1, reveal: 1, text: 0, frame: 1, caption: 0 });
   });
 
-  it('follows the plan: door and flames by 25%, dive by 45%, the flight by 74%', () => {
-    expect(heroPhases(0.25).door).toBe(1);
-    expect(heroPhases(0.25).flame).toBe(1);
-    expect(heroPhases(0.25).dive).toBe(0);
-    expect(heroPhases(0.45).dive).toBe(1);
-    expect(heroPhases(0.45).tunnel).toBe(0);
-    expect(heroPhases(0.74).tunnel).toBe(1);
-    expect(heroPhases(0.6).tunnel).toBeGreaterThan(0.4);
-    expect(heroPhases(0.63).exit).toBe(0);
-    expect(heroPhases(0.74).exit).toBe(1);
+  it('follows the plan: door by 20%, flames by 22%, dive by 42%, the flight to the end', () => {
+    expect(heroPhases(0.2).door).toBe(1);
+    expect(heroPhases(0.22).flame).toBe(1);
+    expect(heroPhases(0.24).dive).toBe(0);
+    expect(heroPhases(0.42).dive).toBe(1);
+    expect(heroPhases(0.4).tunnel).toBe(0);
+    expect(heroPhases(0.7).tunnel).toBeCloseTo(0.5);
+    expect(heroPhases(0.82).exit).toBe(0);
   });
 
-  it('shows the tunnel caption mid-flight and drops it before the meringue fade', () => {
-    expect(heroPhases(0.46).caption).toBe(0);
-    expect(heroPhases(0.55).caption).toBe(1);
-    expect(heroPhases(0.66).caption).toBe(0);
+  it('dissolves the cavity into the fire walls while the camera is inside the oven', () => {
+    expect(heroPhases(0.32).reveal).toBe(0);
+    expect(heroPhases(0.36).reveal).toBeCloseTo(0.5);
+    expect(heroPhases(0.4).reveal).toBe(1);
+  });
+
+  it('shows the tunnel caption mid-flight and drops it before the shelf rises (~65%)', () => {
+    expect(heroPhases(0.43).caption).toBe(0);
+    expect(heroPhases(0.52).caption).toBe(1);
+    expect(heroPhases(0.6).caption).toBe(0);
   });
 
   it('is a pure function of progress, so scrolling back reverses every phase', () => {
@@ -79,7 +83,6 @@ const app = (i: number, over: Partial<HeroApp> = {}): HeroApp => ({
   name: `App ${i}`,
   iconUrl: `https://x/${i}.png`,
   tagline: `Tagline ${i}`,
-  usage: null,
   ...over,
 });
 
@@ -112,54 +115,81 @@ describe('tunnelSlots', () => {
 
 describe('cardLayout', () => {
   // A monospace stand-in for canvas measureText: 13 px a character.
-  const mono = (s: string) => [...s].length * 13;
-  const poet = app(0, { name: 'Pocket Poet', tagline: 'Write a poem with AI, one line at a time', usage: '10+ uses' });
+  const mono = (_f: CardFont, s: string) => [...s].length * 13;
+  const narrow = (_f: CardFont, s: string) => [...s].length * 10;
+  const poet = app(0, {
+    name: 'Pocket Poet',
+    tagline: 'Write a poem with AI, one line at a time',
+    fresh: true,
+    meta: ['10+ uses', 'Writing', 'Free'],
+    bakedBy: 'Baked by Karin',
+  });
 
-  it('lays a card out as the spike did: icon top-left, name beside it, tagline below, usage at the foot', () => {
-    const narrow = (s: string) => [...s].length * 10;
-    const l = cardLayout(poet, 'ltr', narrow, narrow);
+  it('lays a card out as the shelf card: icon at the start, name and Fresh badge beside it, then tagline, meta and baker', () => {
+    const l = cardLayout(poet, 'ltr', narrow, 'Fresh');
     expect(l.align).toBe('left');
-    expect(l.icon).toEqual({ x: 36, y: 36, size: 96, radius: 22 });
-    expect(l.name).toEqual({ text: 'Pocket Poet', x: 156, y: 82 });
-    expect(l.tagline).toEqual([{ text: 'Write a poem with AI, one line at a time', x: 36, y: 190 }]);
-    expect(l.usage).toEqual({ text: '10+ uses', x: 36, y: 284 });
+    expect(l.icon).toEqual({ x: 32, y: 32, size: 100, radius: 22 });
+    expect(l.name).toEqual({ text: 'Pocket Poet', x: 152, y: 72 });
+    expect(l.badge).toEqual({ text: 'Fresh', x: 152, y: 88, w: 74, h: 34 });
+    expect(l.tagline).toEqual([{ text: 'Write a poem with AI, one line at a time', x: 32, y: 196 }]);
+    expect(l.meta.map((m) => m.text)).toEqual(['10+ uses', 'Writing', 'Free']);
+    expect(l.meta[0].x).toBe(32);
+    expect(l.baked).toEqual({ text: 'Baked by Karin', x: 32, y: 326 });
   });
 
-  it('mirrors the card right to left: icon top-right, text aligned right', () => {
-    const l = cardLayout({ ...poet, name: 'משורר כיס', usage: '+10 שימושים' }, 'rtl', mono, mono);
+  it('centres the name on the icon without a badge, and leaves out lines it has no data for', () => {
+    const l = cardLayout(app(3), 'ltr', narrow);
+    expect(l.badge).toBeNull();
+    expect(l.name.y).toBe(94);
+    expect(l.meta).toEqual([]);
+    expect(l.baked).toBeNull();
+  });
+
+  it('mirrors the card right to left: icon at the right, badge under the name, text aligned right', () => {
+    const l = cardLayout({ ...poet, name: 'משורר כיס', meta: ['+10 שימושים', 'חינם'] }, 'rtl', mono, 'טרי');
     expect(l.align).toBe('right');
-    expect(l.icon.x + l.icon.size).toBe(CARD.w - 36);
-    expect(l.name.x).toBe(CARD.w - 156);
-    expect(l.tagline[0].x).toBe(CARD.w - 36);
-    expect(l.usage).toEqual({ text: '+10 שימושים', x: CARD.w - 36, y: 284 });
+    expect(l.icon.x + l.icon.size).toBe(CARD.w - 32);
+    expect(l.name.x).toBe(CARD.w - 152);
+    expect(l.badge!.x + l.badge!.w).toBe(CARD.w - 152);
+    expect(l.tagline[0].x).toBe(CARD.w - 32);
+    expect(l.meta[0]).toEqual({ text: '+10 שימושים', x: CARD.w - 32, y: 284 });
   });
 
-  it('wraps the tagline to two lines at most and leaves the foot empty without a usage count', () => {
+  it('wraps the tagline to two lines at most', () => {
     const long = app(1, { tagline: 'Paste any recipe and get it scaled up or down, converted to grams and translated to your language' });
-    const l = cardLayout(long, 'ltr', mono, mono);
+    const l = cardLayout(long, 'ltr', mono);
     expect(l.tagline).toHaveLength(2);
-    l.tagline.forEach((t) => expect(mono(t.text)).toBeLessThanOrEqual(CARD.textWidth));
+    l.tagline.forEach((t) => expect(mono('tagline', t.text)).toBeLessThanOrEqual(CARD.textWidth));
     expect(l.tagline[1].text.endsWith('…')).toBe(true);
-    expect(l.usage).toBeNull();
   });
 
   it('cuts a long name to fit beside the icon', () => {
-    const l = cardLayout(app(2, { name: 'The Extremely Long Name Of A Small App' }), 'ltr', mono, mono);
-    expect(mono(l.name.text)).toBeLessThanOrEqual(CARD.w - 36 * 2 - 96 - 24);
+    const l = cardLayout(app(2, { name: 'The Extremely Long Name Of A Small App' }), 'ltr', mono);
+    expect(mono('name', l.name.text)).toBeLessThanOrEqual(CARD.w - 32 * 2 - 100 - 20);
     expect(l.name.text.endsWith('…')).toBe(true);
   });
 });
 
 describe('decideHeroMode', () => {
-  it('shows the scene on a capable device', () => expect(decideHeroMode(env)).toBe('scene'));
+  it('shows the scene on a capable device, phones included', () => {
+    expect(decideHeroMode(env)).toBe('scene');
+    expect(decideHeroMode({ ...env, cores: 4, memory: 4 })).toBe('scene');
+  });
   it('shows the poster for reduced motion, data saving or no WebGL', () => {
     expect(decideHeroMode({ ...env, reducedMotion: true })).toBe('poster');
     expect(decideHeroMode({ ...env, saveData: true })).toBe('poster');
     expect(decideHeroMode({ ...env, webgl: false })).toBe('poster');
   });
-  it('shows the poster on a touch device with 4 cores or fewer', () => {
-    expect(decideHeroMode({ ...env, coarsePointer: true, cores: 4 })).toBe('poster');
-    expect(decideHeroMode({ ...env, coarsePointer: true, cores: 8 })).toBe('scene');
-    expect(decideHeroMode({ ...env, coarsePointer: false, cores: 4 })).toBe('scene');
+  it('shows the poster only on a genuinely weak device: under 4 cores or under 4 GB', () => {
+    expect(decideHeroMode({ ...env, cores: 2 })).toBe('poster');
+    expect(decideHeroMode({ ...env, memory: 2 })).toBe('poster');
+    expect(decideHeroMode({ ...env, cores: undefined, memory: undefined })).toBe('scene');
+  });
+});
+
+describe('sceneQuality', () => {
+  it('draws fewer octaves at a lower pixel ratio on phones', () => {
+    expect(sceneQuality(true)).toEqual({ octaves: 3, maxDpr: 1.25 });
+    expect(sceneQuality(false)).toEqual({ octaves: 5, maxDpr: 2 });
   });
 });
