@@ -9,3 +9,5 @@ test-results/
 .vercel/
 *.tsbuildinfo
 next-env.d.ts
+assets-src/oven/build/
+assets-src/oven/*.blend1
