@@ -1,0 +1,49 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('oven hero', () => {
+  test('the skip link moves focus to the shelf', async ({ page }) => {
+    await page.goto('/en');
+    const skip = page.getByRole('link', { name: 'Skip to the shelf' });
+    await expect(skip).toBeVisible();
+    await skip.focus();
+    await page.keyboard.press('Enter');
+    const shelf = page.locator('#shelf');
+    await expect(shelf).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Fresh out of the oven' })).toBeInViewport();
+  });
+
+  test('the skip link is in Hebrew on the Hebrew home page', async ({ page }) => {
+    await page.goto('/he');
+    await page.getByRole('link', { name: 'דלגו למדף' }).click();
+    await expect(page.locator('#shelf')).toBeFocused();
+  });
+
+  test('the scene is decorative, the text and search stay real HTML, and the hero is at most 250vh', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/en');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vibery' })).toBeVisible();
+    await expect(page.getByRole('searchbox').last()).toBeVisible();
+    const hero = page.locator('[data-hero-mode]');
+    await expect(hero).toHaveAttribute('data-hero-mode', 'scene');
+    await expect(page.locator('canvas')).toHaveCount(1);
+    await expect(page.locator('.oven-hero__layer')).toHaveAttribute('aria-hidden', 'true');
+    const height = await hero.evaluate((el) => el.getBoundingClientRect().height);
+    expect(height).toBeLessThanOrEqual(900 * 2.5 + 1);
+  });
+});
+
+test.describe('oven hero with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('shows the poster of the open oven, no canvas, and the shelf right below', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/en');
+    await expect(page.locator('[data-hero-mode]')).toHaveAttribute('data-hero-mode', 'poster');
+    const poster = page.locator('[data-hero-mode] picture img');
+    await expect(poster).toBeVisible();
+    await expect.poll(() => poster.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    expect(await poster.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain('/hero/oven-poster');
+    await expect(page.locator('canvas')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Fresh out of the oven' })).toBeInViewport();
+  });
+});
