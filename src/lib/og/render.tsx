@@ -2,7 +2,7 @@ import 'server-only';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CSSProperties, ReactNode } from 'react';
-import { hasRtl, rtlRuns } from '@/lib/catalog/og-text';
+import { hasRtl, rtlRuns, visualRun } from '@/lib/catalog/og-text';
 
 /** OG image size (1200 x 630) and the DESIGN.md colours they use. */
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -37,12 +37,22 @@ export const ogFamily = (text: string) => (hasRtl(text) ? 'Rubik' : 'Bricolage, 
 
 /**
  * Text that satori shows in the right order. satori has no bidi algorithm, so RTL text is laid
- * out as its word runs in a reversed, wrapping flex row (see og-text.ts). `mark` wraps one word
+ * out as its word runs in a reversed, wrapping flex row, each RTL word's letters reversed into
+ * visual order (see og-text.ts). `mark` wraps one word
  * (without trailing punctuation) in the lemon highlighter, as the site's tagline does.
  */
 export function OgText({ text, style, gap, mark }: { text: string; style: CSSProperties; gap: number; mark?: string }) {
   const rtl = hasRtl(text);
-  const runs = rtl ? rtlRuns(text) : text.split(/\s+/).filter(Boolean);
+  let runs = rtl ? rtlRuns(text) : text.split(/\s+/).filter(Boolean);
+  // In RTL, punctuation closing a Latin run sits against that run's left edge (",AI").
+  if (rtl) {
+    runs = runs.reduce<string[]>((out, run) => {
+      const prev = out[out.length - 1];
+      if (prev && /^[.,;:!?…]+$/u.test(run) && !hasRtl(prev)) out[out.length - 1] = `${run}${prev}`;
+      else out.push(run);
+      return out;
+    }, []);
+  }
   const markStyle: CSSProperties = { background: OG.lemon, padding: '0 0.16em', borderRadius: '0.18em' };
   const pieces: ReactNode[] = [];
   runs.forEach((run, i) => {
@@ -51,11 +61,11 @@ export function OgText({ text, style, gap, mark }: { text: string; style: CSSPro
       // The mark, then its punctuation after it in reading order.
       pieces.push(
         <div key={i} style={{ display: 'flex', flexDirection: rtl ? 'row-reverse' : 'row' }}>
-          <span style={markStyle}>{m[1]}</span>
+          <span style={markStyle}>{visualRun(m[1])}</span>
           {m[2] && <span>{m[2]}</span>}
         </div>,
       );
-    } else pieces.push(<span key={i}>{run}</span>);
+    } else pieces.push(<span key={i}>{visualRun(run)}</span>);
   });
   return (
     <div

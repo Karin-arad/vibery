@@ -30,8 +30,30 @@ export function rtlRuns(text: string): string[] {
     for (let j = i + 1; j < words.length && kind(words[j]) !== 'rtl'; j++) {
       if (kind(words[j]) === 'ltr') end = j;
     }
-    runs.push(words.slice(i, end + 1).join(' '));
+    // Punctuation closing a Latin run inside RTL text (the comma in "עם AI, שורה") takes the
+    // paragraph's direction, so it goes on the run's left: split it off as its own run.
+    const ltr = words.slice(i, end + 1).join(' ');
+    const m = ltr.match(/^(.*?)([.,;:!?…]+)$/u);
+    if (m && m[1]) runs.push(m[1], m[2]);
+    else runs.push(ltr);
     i = end + 1;
   }
   return runs;
+}
+
+const MIRROR: Record<string, string> = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<' };
+
+/**
+ * A run in the visual (left-to-right) order satori draws it in: satori shapes every text node left
+ * to right, so an RTL word comes out with its letters backwards unless we reverse it ourselves.
+ * Hebrew letters don't join, so reversing whole graphemes (with their niqqud) is safe; brackets
+ * are mirrored. Runs without RTL letters (Latin words, numbers) are left as they are.
+ */
+export function visualRun(run: string): string {
+  if (!hasRtl(run)) return run;
+  const graphemes = [...new Intl.Segmenter('he', { granularity: 'grapheme' }).segment(run)].map((g) => g.segment);
+  return graphemes
+    .reverse()
+    .map((g) => MIRROR[g] ?? g)
+    .join('');
 }

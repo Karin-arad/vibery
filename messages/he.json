@@ -5,12 +5,12 @@
     "taglineRich": "מה חדש <app>בתנור</app>?"
   },
   "Nav": {
-    "home": "דף הבית של וייברי",
+    "home": "Vibery, דף הבית",
     "browse": "גלישה",
     "search": "חיפוש אפליקציות",
     "bake": "לאפות אפליקציה",
     "switchLocale": "EN",
-    "switchLocaleLabel": "English (אנגלית)",
+    "switchLocaleLabel": "EN, English (אנגלית)",
     "main": "ראשי",
     "myApps": "האפליקציות שלי",
     "signIn": "התחברות",
