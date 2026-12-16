@@ -4,8 +4,8 @@
  *
  *   0.00-0.25  door opens, flames rise
  *   0.25-0.45  camera dives through the door into the cavity
- *   0.45-0.90  tunnel of app tiles streams past
- *   0.84-0.94  exit fades to the meringue ground as the shelf rises over it
+ *   0.45-0.72  tunnel of app tiles streams past
+ *   0.64-0.74  exit fades to the meringue ground, then the shelf rises over it
  */
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -38,8 +38,8 @@ export function heroPhases(p: number): HeroPhases {
     door: easeInOut(seg(p, 0.015, 0.22)),
     flame: smooth(seg(p, 0.07, 0.25)),
     dive: easeInOut(seg(p, 0.25, 0.45)),
-    tunnel: seg(p, 0.45, 0.9),
-    exit: smooth(seg(p, 0.84, 0.94)),
+    tunnel: seg(p, 0.45, 0.72),
+    exit: smooth(seg(p, 0.64, 0.74)),
     text: 1 - smooth(seg(p, 0.12, 0.26)),
     frame: easeInOut(seg(p, 0.14, 0.4)),
   };

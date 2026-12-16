@@ -11,14 +11,15 @@ describe('heroPhases', () => {
     expect(end).toMatchObject({ door: 1, flame: 1, dive: 1, tunnel: 1, exit: 1, text: 0, frame: 1 });
   });
 
-  it('follows the plan: door and flames by 25%, dive by 45%, tunnel by 90%', () => {
+  it('follows the plan: door and flames by 25%, dive by 45%, tunnel by 72%', () => {
     expect(heroPhases(0.25).door).toBe(1);
     expect(heroPhases(0.25).flame).toBe(1);
     expect(heroPhases(0.25).dive).toBe(0);
     expect(heroPhases(0.45).dive).toBe(1);
     expect(heroPhases(0.45).tunnel).toBe(0);
-    expect(heroPhases(0.9).tunnel).toBe(1);
-    expect(heroPhases(0.83).exit).toBe(0);
+    expect(heroPhases(0.72).tunnel).toBe(1);
+    expect(heroPhases(0.63).exit).toBe(0);
+    expect(heroPhases(0.74).exit).toBe(1);
   });
 
   it('is a pure function of progress, so scrolling back reverses every phase', () => {
