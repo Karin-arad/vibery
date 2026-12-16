@@ -51,6 +51,13 @@ describe('ovenFrame', () => {
     expect(ovenFrame(slot, phone, 100, 0).y).toBe(500);
     expect(ovenFrame(slot, phone, 400, 0).y).toBe(centreY);
   });
+  it('holds the oven in the frame, not the frame itself, at the middle of the stage', () => {
+    const slot = { x: 180, y: 170, w: 1080, h: 827 };
+    const y = ovenFrame(slot, stage, 1000, 0, 0.4).y;
+    expect(y + 0.4 * slot.h).toBeCloseTo(stage.h / 2);
+    // An oven already above the middle does not move down.
+    expect(ovenFrame({ ...slot, y: -200 }, stage, 0, 0, 0.4).y).toBe(-200);
+  });
   it('ends as a centred rect that covers the stage', () => {
     const slot = { x: 900, y: 180, w: 440, h: 460 };
     const r = ovenFrame(slot, stage, 0, 1);

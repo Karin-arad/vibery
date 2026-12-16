@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { OVEN } from '../src/components/hero/oven.generated';
 
 test.describe('oven hero', () => {
   test('the skip link moves focus to the shelf', async ({ page }) => {
@@ -29,13 +30,19 @@ test.describe('oven hero', () => {
     await expect(page.locator('.oven-hero__layer')).toHaveAttribute('aria-hidden', 'true');
     const height = await hero.evaluate((el) => el.getBoundingClientRect().height);
     expect(height).toBeLessThanOrEqual(900 * 2.5 + 1);
+    // The oven is the hero of the first screen: big and centred under the heading.
+    const frame = (await hero.locator('picture img').boundingBox())!;
+    const ovenWidth = frame.width * OVEN.oven.w;
+    expect(ovenWidth).toBeGreaterThanOrEqual(440);
+    expect(ovenWidth).toBeLessThanOrEqual(560);
+    expect(Math.abs(frame.x + frame.width / 2 - 720)).toBeLessThan(2);
   });
 });
 
 test.describe('oven hero with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('shows the poster of the open oven, no canvas, and the shelf right below', async ({ page }) => {
+  test('shows the poster of the open oven, no canvas, and the intro and shelf right below', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/en');
     await expect(page.locator('[data-hero-mode]')).toHaveAttribute('data-hero-mode', 'poster');
@@ -44,6 +51,24 @@ test.describe('oven hero with reduced motion', () => {
     await expect.poll(() => poster.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     expect(await poster.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain('/hero/oven-poster');
     await expect(page.locator('canvas')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Fresh out of the oven' })).toBeInViewport();
+    // The same centred first screen as the scene (name, tagline, oven), then no scroll-driven stage:
+    // the intro with the search, and the shelf straight after it.
+    const hero = await page.locator('[data-hero-mode]').boundingBox();
+    expect(hero!.height).toBeLessThanOrEqual(900);
+    const search = await page.getByRole('searchbox').last().boundingBox();
+    expect(search!.y).toBeLessThan(hero!.y + hero!.height + 400);
+    const shelf = await page.getByRole('heading', { name: 'Fresh out of the oven' }).boundingBox();
+    expect(shelf!.y).toBeLessThan(search!.y + 300);
+  });
+
+  test('keeps the whole oven above the fold on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/en');
+    const poster = page.locator('[data-hero-mode] picture img');
+    await expect(poster).toBeVisible();
+    const box = await poster.boundingBox();
+    // The oven fills most of the frame's width; the frame's lower edge is soft floor, inside the fold.
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+    expect(box!.width * 0.52).toBeGreaterThan(300);
   });
 });
